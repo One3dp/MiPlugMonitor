@@ -1,0 +1,30 @@
+# Byte-compiled / cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Packaging
+build/
+dist/
+*.spec
+*.zip
+
+# Local data & secrets (token 等同插座控制权，不要提交)
+devices.json
+plug_config.json
+power_logs/
+qr_login.jpg
+*.miora
+
+# Editor / OS / agent
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.workbuddy/
+*.log
