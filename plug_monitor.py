@@ -55,7 +55,7 @@ PIID = {"raw_energy": 1, "current": 2, "voltage": 3, "power": 6, "surge": 7}
 SCALE = {"power": 0.01, "voltage": 1.0, "current": 0.01}
 
 # 开源信息：页面底部展示
-APP_VERSION = "1.1.2"
+APP_VERSION = "1.1.3"
 GITHUB_USER = "One3dp"
 GITHUB_REPO = "MiPlugMonitor"
 AUTHOR_NAME = "一言智造"
@@ -815,6 +815,7 @@ PAGE_HTML = r"""<!DOCTYPE html>
   /* 曲线卡：占满左列，画布随可用空间自适应 */
   #chartCard { display:flex; flex-direction:column; flex:1; min-height:0; width:100%; padding:8px 10px 10px; }
   .chart-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; row-gap:4px; margin-bottom:6px; flex-shrink:0; }
+  .wheel-hint { margin-left:auto; font-size:11px; color:var(--text-3); white-space:nowrap; }
   .tabs { display:inline-flex; gap:2px; padding:3px; background:var(--panel-2); border-radius:9px; }
   .tab { border:0; background:transparent; color:var(--text-2); padding:0 12px; height:26px; font-size:12px; font-weight:600; border-radius:7px; }
   .tab:hover { color:var(--text); background:transparent; }
@@ -997,25 +998,26 @@ PAGE_HTML = r"""<!DOCTYPE html>
             <button id="btnCutClear" class="ghost">清除选区</button>
             <span id="cutInfo" class="muted"></span>
           </div>
+          <span class="wheel-hint" title="在曲线上滚动滚轮缩放时间轴；按住右键拖动（或按住右键滚动滚轮）查看前后时段；双击还原">滚轮缩放 · 右键拖动平移 · 双击还原</span>
         </div>
         <div id="chartLive">
           <div class="cmp-wrap">
-            <canvas id="liveChart" class="fixed-chart"></canvas>
+            <canvas id="liveChart" class="fixed-chart" title="滚轮缩放时间 · 按住右键拖动/滚轮平移 · 双击还原"></canvas>
             <div id="liveTip"></div>
           </div>
         </div>
         <div id="chartCmp" style="display:none">
           <div class="cmp-wrap">
-            <canvas id="cmpChart" class="fixed-chart"></canvas>
+            <canvas id="cmpChart" class="fixed-chart" title="滚轮缩放时间 · 按住右键拖动/滚轮平移 · 双击还原"></canvas>
             <div id="cmpTip"></div>
           </div>
           <div class="legend" id="cmpLegend"></div>
         </div>
         <div id="chartCut" style="display:none">
           <div class="cmp-wrap">
-            <canvas id="cutChart" class="fixed-chart"></canvas>
+            <canvas id="cutChart" class="fixed-chart" title="滚轮缩放时间 · 按住右键拖动/滚轮平移 · 双击还原"></canvas>
           </div>
-          <div class="hint">在曲线上拖动选择时间段，拖两侧手柄微调、拖中间平移；点「添加为对比片段」加入叠加对比。</div>
+          <div class="hint">拖动选择时间段，拖手柄微调、拖中间平移；滚轮缩放、右键拖动平移、双击还原；点「添加为对比片段」加入叠加对比。</div>
         </div>
       </div>
     </main>
@@ -1123,7 +1125,9 @@ let checkedIds = new Set(), cmpSeries = [], cmpHidden = new Set();
 let clip = {mode:'all', start:0, end:0};
 let cutCache = {id:'', points:[]}, cutSel = null, cutDrag = null, cutGeom = null;
 let cmpHoverX = null, fragSeq = 0;
-let liveHoverX = null, liveGeom = null;
+let liveHoverX = null, liveGeom = null, cmpGeom = null;
+/* 时间轴视图：滚轮缩放 / 右键拖动或右键滚轮平移，null 表示显示全部 */
+const viewState = {live:null, cmp:null, cut:null};
 
 /* ===================== 主题（浅色 / 深色） ===================== */
 function readTheme(){
@@ -1218,6 +1222,113 @@ function canvasX(canvas, clientX){
   return (clientX - r.left) * (CW / (r.width || 1));
 }
 
+/* ===================== 时间轴视图：滚轮缩放 / 右键平移 ===================== */
+function viewOf(key, d0, d1){
+  const full = d1 - d0;
+  if(!(full > 0)) return [d0, d1];
+  const v = viewState[key];
+  if(!v) return [d0, d1];
+  const a = Math.max(d0, v.a), b = Math.min(d1, v.b);
+  if(!(b > a) || (b - a) >= full * 0.999){ viewState[key] = null; return [d0, d1]; }
+  return [a, b];
+}
+function hideTipFor(key){
+  if(key === 'live'){ liveHoverX = null; if($('liveTip')) $('liveTip').style.display = 'none'; }
+  if(key === 'cmp'){ cmpHoverX = null; if($('cmpTip')) $('cmpTip').style.display = 'none'; }
+}
+function onWheelZoom(key, e, d0, d1){
+  const full = d1 - d0;
+  if(!(full > 0)) return;
+  e.preventDefault();
+  const delta = e.deltaMode === 1 ? e.deltaY * 24 : (e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY);
+  if(!delta) return;
+  const [v0, v1] = viewOf(key, d0, d1);
+  const span = v1 - v0;
+  const pan = (e.buttons & 2) || e.ctrlKey || e.shiftKey;   /* 按住右键滚轮 = 平移 */
+  if(pan){
+    if(span >= full * 0.999) return;
+    const dt = delta * 0.0016 * span;
+    let a = v0 + dt, b = a + span;
+    if(a < d0){ a = d0; b = d0 + span; }
+    if(b > d1){ b = d1; a = d1 - span; }
+    viewState[key] = {a, b};
+  } else {
+    const canvas = e.target;
+    const px = Math.max(PLOT.x0, Math.min(PLOT.x1, canvasX(canvas, e.clientX)));
+    const tM = v0 + (px - PLOT.x0) / (PLOT.w || 1) * span;
+    const k = Math.exp((delta > 0 ? 1 : -1) * Math.min(Math.abs(delta), 180) * 0.0018);
+    const minSpan = Math.min(full, Math.max(3, full * 0.004));
+    const nSpan = Math.max(minSpan, Math.min(full, span * k));
+    if(nSpan >= full * 0.999){ viewState[key] = null; }
+    else {
+      let a = tM - (tM - v0) * (nSpan / span);
+      a = Math.max(d0, Math.min(d1 - nSpan, a));
+      viewState[key] = {a, b:a + nSpan};
+    }
+  }
+  hideTipFor(key);
+  redrawCurrentChart();
+}
+function drawZoomBadge(ctx, key, full, span){
+  if(!viewState[key] || !(span > 0) || span >= full * 0.999) return;
+  const z = full / span;
+  const txt = `缩放 ${z >= 10 ? z.toFixed(0) : z.toFixed(1)}× · 双击还原`;
+  ctx.save();
+  ctx.font = '11px -apple-system,"Segoe UI","Microsoft YaHei",sans-serif';
+  const w = ctx.measureText(txt).width;
+  const x = PLOT.x1 - w - 10, y = PLOT.y0 + 8;
+  ctx.globalAlpha = .92; ctx.fillStyle = TC.bg; ctx.fillRect(x - 7, y, w + 14, 20);
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = TC.grid; ctx.lineWidth = 1; ctx.strokeRect(x - 6.5, y + .5, w + 13, 19);
+  ctx.fillStyle = TC.text; ctx.textAlign = 'left'; ctx.fillText(txt, x, y + 14);
+  ctx.restore();
+}
+function drawDots(ctx, pts, X, Y, color){
+  ctx.save(); ctx.fillStyle = color;
+  pts.forEach(p=>{ ctx.beginPath(); ctx.arc(X(p.t), Y(p.w), 2.2, 0, Math.PI*2); ctx.fill(); });
+  ctx.restore();
+}
+function enableCanvasView(key, canvas){
+  let pan = null;
+  const dom = ()=>{ const g = key==='live' ? liveGeom : key==='cmp' ? cmpGeom : cutGeom; return g ? [g.d0, g.d1] : null; };
+  canvas.addEventListener('contextmenu', e=>e.preventDefault());
+  canvas.addEventListener('wheel', e=>{
+    const dm = dom();
+    if(dm) onWheelZoom(key, e, dm[0], dm[1]);
+  }, {passive:false});
+  canvas.addEventListener('dblclick', ()=>{
+    if(!viewState[key]) return;
+    viewState[key] = null; hideTipFor(key); redrawCurrentChart();
+  });
+  canvas.addEventListener('mousedown', e=>{
+    if(e.button !== 2) return;
+    const dm = dom(); if(!dm) return;
+    const full = dm[1] - dm[0]; if(!(full > 0)) return;
+    const [v0, v1] = viewOf(key, dm[0], dm[1]);
+    if(v1 - v0 >= full * 0.999) return;
+    e.preventDefault();
+    pan = {x:e.clientX, v0, span:v1 - v0, d0:dm[0], d1:dm[1]};
+    canvas.style.cursor = 'grabbing';
+  });
+  window.addEventListener('mousemove', e=>{
+    if(!pan) return;
+    if((e.buttons & 2) === 0){ pan = null; canvas.style.cursor = ''; return; }
+    const rect = canvas.getBoundingClientRect();
+    const dx = (e.clientX - pan.x) * (CW / (rect.width || 1));
+    const dt = -(dx / PLOT.w) * pan.span;
+    let a = pan.v0 + dt, b = a + pan.span;
+    if(a < pan.d0){ a = pan.d0; b = pan.d0 + pan.span; }
+    if(b > pan.d1){ b = pan.d1; a = pan.d1 - pan.span; }
+    viewState[key] = {a, b};
+    hideTipFor(key);
+    redrawCurrentChart();
+  });
+  window.addEventListener('mouseup', e=>{
+    if(e.button !== 2) return;
+    pan = null; canvas.style.cursor = '';
+  });
+}
+
 /* ===================== 时间范围截取（实时 / 对比） ===================== */
 function clipBounds(){
   if(clip.mode === 'all') return null;
@@ -1259,12 +1370,14 @@ function applyClip(){
     clip = {mode, start:0, end:0};
   }
   updateClipUI();
+  viewState.live = null; viewState.cmp = null;
   redrawCurrentChart();
 }
 function clearClip(){
   clip = {mode:'all', start:0, end:0};
   $('clipMode').value = 'all';
   updateClipUI();
+  viewState.live = null; viewState.cmp = null;
   redrawCurrentChart();
 }
 $('clipMode').onchange = ()=>{
@@ -1320,6 +1433,7 @@ function livePoints(){
 }
 function drawChart(canvas, points, running){
   const ctx = chartBegin(canvas);
+  const prev = liveGeom;
   liveGeom = null;
   if(!points || !points.length){
     chartGrid(ctx, 0, []);
@@ -1327,18 +1441,35 @@ function drawChart(canvas, points, running){
     if($('liveTip')) $('liveTip').style.display = 'none';
     return;
   }
-  const t0 = points[0].t, t1 = points[points.length-1].t, span = Math.max(t1-t0, 1e-6);
-  const peak = Math.max(...points.map(p=>p.w)), ymax = Math.max(peak*1.15, 1);
-  const X = t => PLOT.x0 + (t-t0)/span*PLOT.w;
+  const d0 = points[0].t, d1 = points[points.length-1].t;
+  /* 正在监测且视图贴在右边缘：随新数据一起前移 */
+  if(viewState.live && prev && d1 > prev.d1 && prev.b > prev.a){
+    const tol = Math.max(2, (prev.b - prev.a) * 0.003);
+    if(viewState.live.b >= prev.d1 - tol){
+      const sh = d1 - prev.d1;
+      viewState.live.a += sh; viewState.live.b += sh;
+    }
+  }
+  const [v0, v1] = viewOf('live', d0, d1);
+  const span = Math.max(v1 - v0, 1e-6);
+  const vis = points.filter(p=>p.t >= v0 - 1e-6 && p.t <= v1 + 1e-6);
+  let peak = 0; vis.forEach(p=>{ if(p.w > peak) peak = p.w; });
+  const ymax = Math.max((peak || 1)*1.15, 1);
+  const X = t => PLOT.x0 + (t-v0)/span*PLOT.w;
   const Y = v => PLOT.y1 - (v/ymax)*PLOT.h;
   const ticks = [];
-  if(span > 2) for(let i=0;i<=4;i++){ const tt = t0 + span*i/4; ticks.push({x:X(tt), label:hhmmss(tt)}); }
+  if(span > 2) for(let i=0;i<=4;i++){ const tt = v0 + span*i/4; ticks.push({x:X(tt), label: span >= 120 ? hhmmss(tt).slice(0,5) : hhmmss(tt)}); }
   chartGrid(ctx, ymax, ticks);
+  ctx.save(); ctx.beginPath(); ctx.rect(PLOT.x0, PLOT.y0, PLOT.w, PLOT.h); ctx.clip();
   plotLine(ctx, points, X, Y, running ? TC.accent : TC.idle, true);
-  liveGeom = {pts:points, t0, span, ymax, X, Y};
+  if(viewState.live && vis.length && vis.length <= 80) drawDots(ctx, vis, X, Y, running ? TC.accent : TC.idle);
+  ctx.restore();
+  liveGeom = {pts:points, d0, d1, a:v0, b:v1, span, ymax, X, Y, vis};
+  if(!vis.length) chartMsg(ctx, '此时间段内无数据 · 双击还原');
+  drawZoomBadge(ctx, 'live', d1-d0, span);
   if(liveHoverX != null){
     const hx = Math.max(PLOT.x0, Math.min(PLOT.x1, liveHoverX));
-    const p = pointAt(points, t0 + (hx - PLOT.x0)/PLOT.w*span, Math.max(span*0.02, 1.5));
+    const p = pointAt(points, v0 + (hx - PLOT.x0)/PLOT.w*span, Math.max(span*0.02, 1.5));
     if(p){
       ctx.save();
       ctx.setLineDash([4,3]); ctx.strokeStyle = TC.hover; ctx.lineWidth = 1;
@@ -1352,6 +1483,7 @@ function drawChart(canvas, points, running){
   }
 }
 $('liveChart').addEventListener('mousemove', e=>{
+  if(e.buttons & 2) return;
   const pts = livePoints();
   if(!pts.length || !liveGeom) return;
   const canvas = $('liveChart'), rect = canvas.getBoundingClientRect();
@@ -1360,7 +1492,7 @@ $('liveChart').addEventListener('mousemove', e=>{
   const tip = $('liveTip'), g = liveGeom;
   if(!g){ tip.style.display = 'none'; return; }
   const hx = Math.max(PLOT.x0, Math.min(PLOT.x1, liveHoverX));
-  const p = pointAt(g.pts, g.t0 + (hx - PLOT.x0)/PLOT.w*g.span, Math.max(g.span*0.02, 1.5));
+  const p = pointAt(g.pts, g.a + (hx - PLOT.x0)/PLOT.w*g.span, Math.max(g.span*0.02, 1.5));
   if(!p){ tip.style.display = 'none'; return; }
   const detail = [p.w.toFixed(2)+' W'];
   if(p.v != null) detail.push(p.v.toFixed(0)+' V');
@@ -1404,23 +1536,39 @@ function drawCompareChart(){
     chartGrid(ctx, 0, []); chartMsg(ctx, msg);
     cmpGeom = null; return;
   }
-  let x0 = 0, span;
+  let d0, d1;
   if(mode === 'relative'){
-    span = Math.max(...items.map(o=>o.pts[o.pts.length-1].t - o.pts[0].t), 1);
+    d0 = 0; d1 = Math.max(...items.map(o=>o.pts[o.pts.length-1].t - o.pts[0].t), 1);
   } else {
-    x0 = Math.min(...items.map(o=>o.pts[0].t));
-    span = Math.max(1, Math.max(...items.map(o=>o.pts[o.pts.length-1].t)) - x0);
+    d0 = Math.min(...items.map(o=>o.pts[0].t));
+    d1 = Math.max(...items.map(o=>o.pts[o.pts.length-1].t));
+    if(d1 <= d0) d1 = d0 + 1;
   }
+  const [v0, v1] = viewOf('cmp', d0, d1);
+  const span = Math.max(v1 - v0, 1e-6);
+  /* 视图坐标 u：相对起点模式为「距各自起点的秒数」，绝对时间模式为时间戳 */
+  const uOf = (o, t) => mode === 'relative' ? t - o.pts[0].t : t;
+  items.forEach(o=>{
+    o.vis = o.pts.filter(p=>{ const u = uOf(o, p.t); return u >= v0 - 1e-6 && u <= v1 + 1e-6; });
+  });
   let maxW = 0;
-  items.forEach(o=>o.pts.forEach(p=>{ if(p.w > maxW) maxW = p.w; }));
-  const ymax = Math.max(maxW*1.15, 1);
-  const X = (o,t) => PLOT.x0 + ((t - (mode==='relative' ? o.pts[0].t : x0)) / span) * PLOT.w;
+  items.forEach(o=>o.vis.forEach(p=>{ if(p.w > maxW) maxW = p.w; }));
+  const ymax = Math.max((maxW || 1)*1.15, 1);
+  const X = (o,t) => PLOT.x0 + (uOf(o,t) - v0) / span * PLOT.w;
   const Y = v => PLOT.y1 - (v/ymax)*PLOT.h;
-  cmpGeom = {mode, span, x0, ymax, items};
+  cmpGeom = {mode, d0, d1, a:v0, b:v1, span, ymax, items};
   const ticks = [];
-  for(let i=0;i<=5;i++) ticks.push({x:PLOT.x0+PLOT.w*i/5, label: mode==='relative' ? '+'+fmtDur(span*i/5) : hhmmss(x0+span*i/5)});
+  for(let i=0;i<=5;i++){
+    const u = v0 + span*i/5;
+    ticks.push({x:PLOT.x0+PLOT.w*i/5, label: mode==='relative' ? '+'+fmtDur(u) : (span >= 120 ? hhmmss(u).slice(0,5) : hhmmss(u))});
+  }
   chartGrid(ctx, ymax, ticks);
+  ctx.save(); ctx.beginPath(); ctx.rect(PLOT.x0, PLOT.y0, PLOT.w, PLOT.h); ctx.clip();
   items.forEach(o=>plotLine(ctx, o.pts, t=>X(o,t), Y, o.s.color, false));
+  if(viewState.cmp) items.forEach(o=>{ if(o.vis.length && o.vis.length <= 80) drawDots(ctx, o.vis, t=>X(o,t), Y, o.s.color); });
+  ctx.restore();
+  if(!items.some(o=>o.vis.length)) chartMsg(ctx, '此时间段内无数据 · 双击还原');
+  drawZoomBadge(ctx, 'cmp', d1-d0, span);
   if(cmpHoverX != null){
     const hx = Math.max(PLOT.x0, Math.min(PLOT.x1, cmpHoverX));
     ctx.save(); ctx.setLineDash([4,3]); ctx.strokeStyle = TC.hover; ctx.lineWidth = 1;
@@ -1467,20 +1615,22 @@ async function runCompare(){
     const recs = await Promise.all(ids.map(id=>api('/api/records/'+id)));
     cmpSeries = [...cmpSeries.filter(s=>s.isFrag), ...recs];
     cmpHoverX = null; $('cmpTip').style.display = 'none';
+    viewState.cmp = null;
     renderCompare(true);
   }catch(e){ alert('加载对比数据失败: '+e.message); }
 }
 $('cmpChart').addEventListener('mousemove', e=>{
+  if(e.buttons & 2) return;
   if(!cmpGeom || !cmpSeries.length) return;
   const canvas = $('cmpChart'), rect = canvas.getBoundingClientRect();
   cmpHoverX = canvasX(canvas, e.clientX);
   drawCompareChart();
   const g = cmpGeom; if(!g) return;
   const hx = Math.max(PLOT.x0, Math.min(PLOT.x1, cmpHoverX));
-  const offset = (hx - PLOT.x0) / PLOT.w * g.span;
-  const lines = [g.mode==='relative' ? '相对起点 +'+fmtDur(Math.max(offset,0)) : '时刻 '+hhmmss(g.x0+offset)];
+  const offset = g.a + (hx - PLOT.x0) / PLOT.w * g.span;
+  const lines = [g.mode==='relative' ? '相对起点 +'+fmtDur(Math.max(offset,0)) : '时刻 '+hhmmss(offset)];
   g.items.forEach(o=>{
-    const targetT = (g.mode==='relative' ? o.pts[0].t : g.x0) + offset;
+    const targetT = g.mode==='relative' ? o.pts[0].t + offset : offset;
     const p = pointAt(o.pts, targetT, Math.max(g.span*0.02, 2));
     lines.push(`<span style="color:${o.s.color}">●</span> #${cmpSeries.indexOf(o.s)+1} ${p ? p.w.toFixed(2)+' W' : '--'}`);
   });
@@ -1494,7 +1644,7 @@ $('cmpChart').addEventListener('mousemove', e=>{
 $('cmpChart').addEventListener('mouseleave', ()=>{
   cmpHoverX = null; $('cmpTip').style.display = 'none'; drawCompareChart();
 });
-$('cmpAlign').onchange = ()=>{ cmpHoverX = null; $('cmpTip').style.display = 'none'; drawCompareChart(); };
+$('cmpAlign').onchange = ()=>{ cmpHoverX = null; $('cmpTip').style.display = 'none'; viewState.cmp = null; drawCompareChart(); };
 
 /* ===================== 截取曲线（拖动选区） ===================== */
 function cutPts(){
@@ -1511,6 +1661,7 @@ function refreshCutSources(){
 async function loadCutSource(){
   const id = $('cutSource').value || 'live';
   cutSel = null; cutDrag = null; cutGeom = null; cutCache = {id, points:[]};
+  viewState.cut = null;
   if(id !== 'live'){
     try{
       const rec = await api('/api/records/'+id);
@@ -1557,19 +1708,27 @@ function drawCutChart(){
     chartMsg(ctx, (!cutCache.id || cutCache.id==='live') ? '暂无实时数据，点击「开始监测」后在此拖动截取' : '该记录暂无数据');
     return;
   }
-  const t0 = pts[0].t, t1 = pts[pts.length-1].t, span = Math.max(t1-t0, 1e-6);
-  let peak = 0; pts.forEach(p=>{ if(p.w > peak) peak = p.w; });
-  const ymax = Math.max(peak*1.15, 1);
-  const X = t => PLOT.x0 + (t-t0)/span*PLOT.w;
+  const t0 = pts[0].t, t1 = pts[pts.length-1].t;
+  const [v0, v1] = viewOf('cut', t0, t1);
+  const span = Math.max(v1-v0, 1e-6);
+  const vis = pts.filter(p=>p.t >= v0 - 1e-6 && p.t <= v1 + 1e-6);
+  let peak = 0; vis.forEach(p=>{ if(p.w > peak) peak = p.w; });
+  const ymax = Math.max((peak || 1)*1.15, 1);
+  const X = t => PLOT.x0 + (t-v0)/span*PLOT.w;
   const Y = v => PLOT.y1 - (v/ymax)*PLOT.h;
-  cutGeom = {t0, t1, span};
+  cutGeom = {d0:t0, d1:t1, t0:v0, t1:v1, span};
   const ticks = [];
-  if(span > 2) for(let i=0;i<=5;i++){ const tt = t0+span*i/5; ticks.push({x:X(tt), label:hhmmss(tt)}); }
+  if(span > 2) for(let i=0;i<=5;i++){ const tt = v0+span*i/5; ticks.push({x:X(tt), label: span >= 120 ? hhmmss(tt).slice(0,5) : hhmmss(tt)}); }
   chartGrid(ctx, ymax, ticks);
+  ctx.save(); ctx.beginPath(); ctx.rect(PLOT.x0, PLOT.y0, PLOT.w, PLOT.h); ctx.clip();
   plotLine(ctx, pts, X, Y, TC.accent, true);
+  if(viewState.cut && vis.length && vis.length <= 80) drawDots(ctx, vis, X, Y, TC.accent);
+  ctx.restore();
+  if(!vis.length) chartMsg(ctx, '此时间段内无数据 · 双击还原');
+  drawZoomBadge(ctx, 'cut', t1-t0, span);
   if(cutSel){
-    const s0 = Math.max(t0, Math.min(cutSel.start, cutSel.end));
-    const s1 = Math.min(t1, Math.max(cutSel.start, cutSel.end));
+    const s0 = Math.max(v0, Math.min(cutSel.start, cutSel.end));
+    const s1 = Math.min(v1, Math.max(cutSel.start, cutSel.end));
     if(s1 >= s0){
       const xs = X(s0), xe = X(s1);
       ctx.save();
@@ -1588,6 +1747,7 @@ function drawCutChart(){
 }
 const cutCanvas = $('cutChart');
 cutCanvas.addEventListener('mousedown', e=>{
+  if(e.button !== 0) return;
   if(!cutGeom) return;
   const px = canvasX(cutCanvas, e.clientX);
   const t = cutTimeAtClientX(e.clientX);
@@ -1608,7 +1768,7 @@ cutCanvas.addEventListener('mousedown', e=>{
   e.preventDefault();
 });
 cutCanvas.addEventListener('mousemove', e=>{
-  if(cutDrag || !cutGeom) return;
+  if(cutDrag || !cutGeom || (e.buttons & 2)) return;
   const px = canvasX(cutCanvas, e.clientX);
   let cursor = 'crosshair';
   if(cutSel){
@@ -1619,7 +1779,7 @@ cutCanvas.addEventListener('mousemove', e=>{
   }
   cutCanvas.style.cursor = cursor;
 });
-cutCanvas.addEventListener('mouseleave', ()=>{ if(!cutDrag) cutCanvas.style.cursor = 'crosshair'; });
+cutCanvas.addEventListener('mouseleave', e=>{ if(!cutDrag && !(e.buttons & 2)) cutCanvas.style.cursor = 'crosshair'; });
 document.addEventListener('mousemove', e=>{
   if(!cutDrag || !cutGeom) return;
   const t = cutTimeAtClientX(e.clientX);
@@ -1631,9 +1791,9 @@ document.addEventListener('mousemove', e=>{
   else {
     const dt = t - d.anchor;
     let a = d.a + dt, b = d.b + dt;
-    if(a < g.t0){ b += g.t0 - a; a = g.t0; }
-    if(b > g.t1){ a -= b - g.t1; b = g.t1; }
-    cutSel = {start:Math.max(g.t0, a), end:Math.min(g.t1, b)};
+    if(a < g.d0){ b += g.d0 - a; a = g.d0; }
+    if(b > g.d1){ a -= b - g.d1; b = g.d1; }
+    cutSel = {start:Math.max(g.d0, a), end:Math.min(g.d1, b)};
   }
   drawCutChart(); updateCutInfo();
 });
@@ -1668,6 +1828,11 @@ $('btnCutAdd').onclick = ()=>{
   });
   renderCompare(true);
 };
+
+/* 三个曲线画布：滚轮缩放时间轴，按住右键拖动 / 右键滚轮平移，双击还原 */
+enableCanvasView('live', $('liveChart'));
+enableCanvasView('cmp', $('cmpChart'));
+enableCanvasView('cut', $('cutChart'));
 
 /* ===================== 设备 / 状态轮询 ===================== */
 async function loadDevices(){
