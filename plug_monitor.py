@@ -55,7 +55,7 @@ PIID = {"raw_energy": 1, "current": 2, "voltage": 3, "power": 6, "surge": 7}
 SCALE = {"power": 0.01, "voltage": 1.0, "current": 0.01}
 
 # 开源信息：页面底部展示
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 GITHUB_USER = "One3dp"
 GITHUB_REPO = "MiPlugMonitor"
 AUTHOR_NAME = "一言智造"
@@ -691,128 +691,257 @@ PAGE_HTML = r"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>米家插座实时监测台</title>
 <style>
-  :root { --bg:#eef1f5; --card:#fff; --line:#e5e7eb; --text:#111827; --muted:#6b7280; --blue:#2563eb; --green:#16a34a; --red:#dc2626; --amber:#d97706; }
+  /* ============ 主题变量：浅色 / 深色 ============ */
+  :root {
+    color-scheme: light;
+    --bg:#f2f3f5; --panel:#ffffff; --panel-2:#f0f2f4; --inset:#f7f8fa; --hover:#f2f4f6;
+    --line:#e6e8ec; --line-2:#eef0f2;
+    --text:#111418; --text-2:#5b6370; --text-3:#8b93a1;
+    --accent:#2563eb; --accent-fg:#ffffff; --accent-soft:rgba(37,99,235,.09);
+    --ok:#16a34a; --ok-soft:rgba(22,163,74,.12);
+    --warn:#d97706; --danger:#dc2626; --danger-soft:rgba(220,38,38,.09);
+    --shadow:0 1px 2px rgba(16,24,40,.04);
+    --tip-bg:rgba(17,20,24,.94); --tip-fg:#ffffff;
+    --scroll:#cfd4dc;
+    --chart-bg:#fcfcfd; --chart-grid:#eceef1; --chart-text:#7c8494;
+    --chart-idle:#9aa3b1; --chart-hover:#9aa3b1;
+    --chart-cut-fill:rgba(217,119,6,.14);
+    --palette:#2563eb,#dc2626,#16a34a,#d97706,#7c3aed,#0891b2,#db2777,#65a30d;
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg:#0c0e11; --panel:#14171c; --panel-2:#0f1216; --inset:#101317; --hover:#1d2229;
+    --line:#242a32; --line-2:#1b2027;
+    --text:#e7eaee; --text-2:#98a1af; --text-3:#69717f;
+    --accent:#4c8dff; --accent-fg:#ffffff; --accent-soft:rgba(76,141,255,.15);
+    --ok:#22c55e; --ok-soft:rgba(34,197,94,.14);
+    --warn:#f59e0b; --danger:#ef4444; --danger-soft:rgba(239,68,68,.14);
+    --shadow:none;
+    --tip-bg:#262c35; --tip-fg:#e7eaee;
+    --scroll:#2c333d;
+    --chart-bg:#111419; --chart-grid:#20252d; --chart-text:#818b9b;
+    --chart-idle:#5d6675; --chart-hover:#6b7584;
+    --chart-cut-fill:rgba(245,158,11,.16);
+    --palette:#60a5fa,#f87171,#4ade80,#fbbf24,#a78bfa,#22d3ee,#f472b6,#a3e635;
+  }
+
   * { box-sizing:border-box; }
   html, body { height:100%; }
-  body { margin:0; background:var(--bg); color:var(--text); font-family:"Microsoft YaHei",system-ui,sans-serif; font-size:13px; overflow:hidden; }
-  ::-webkit-scrollbar { width:8px; height:8px; }
-  ::-webkit-scrollbar-thumb { background:#cbd5e1; border-radius:4px; }
+  body { margin:0; background:var(--bg); color:var(--text); font:13px/1.45 -apple-system,"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif; overflow:hidden; -webkit-font-smoothing:antialiased; transition:background .18s, color .18s; }
+  ::-webkit-scrollbar { width:6px; height:6px; }
+  ::-webkit-scrollbar-thumb { background:var(--scroll); border-radius:3px; }
   ::-webkit-scrollbar-track { background:transparent; }
-  .app { height:100vh; padding:10px 14px 12px; display:flex; flex-direction:column; gap:10px; position:relative; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; box-shadow:0 1px 2px rgba(16,24,40,.05); }
-  .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  ::selection { background:var(--accent-soft); }
+
+  .app { height:100vh; padding:8px 12px 6px; display:flex; flex-direction:column; gap:8px; position:relative; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; box-shadow:var(--shadow); transition:background .18s, border-color .18s; }
+  .row { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
   .grow { flex:1; }
-  h1 { font-size:16px; margin:0; white-space:nowrap; }
-  .sub { color:var(--muted); font-size:11px; }
-  .topbar { display:flex; align-items:center; gap:8px; padding:8px 14px; flex-wrap:wrap; row-gap:6px; }
-  .brand { display:flex; flex-direction:column; gap:1px; min-width:0; }
-  button { border:1px solid var(--line); background:#fff; color:var(--text); border-radius:7px; padding:6px 12px; cursor:pointer; font-size:12.5px; font-family:inherit; }
-  button:hover { background:#f3f4f6; }
-  button.primary { background:var(--green); border-color:var(--green); color:#fff; font-weight:600; }
-  button.danger { background:var(--red); border-color:var(--red); color:#fff; font-weight:600; }
-  button.blue { background:var(--blue); border-color:var(--blue); color:#fff; font-weight:600; }
-  button:disabled { opacity:.45; cursor:not-allowed; }
-  select, input { border:1px solid var(--line); border-radius:7px; padding:5px 8px; font-size:12.5px; font-family:inherit; background:#fff; color:var(--text); }
-  input[type=number] { width:62px; }
-  input[type=checkbox] { width:14px; height:14px; cursor:pointer; accent-color:var(--blue); }
-  input[type=datetime-local] { width:176px; }
-  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:#9ca3af; }
-  .dot.on { background:var(--green); box-shadow:0 0 0 3px rgba(22,163,74,.18); }
-  .pill { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; background:#f1f5f9; font-size:12px; white-space:nowrap; }
-  .pill.on { background:#ecfdf5; color:#15803d; font-weight:600; }
-  #statusText { font-size:12px; white-space:nowrap; }
-  #deviceSel { max-width:300px; }
-  .stats { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; }
-  .stat { background:#fff; border:1px solid var(--line); border-radius:10px; padding:6px 12px; box-shadow:0 1px 2px rgba(16,24,40,.05); min-width:0; }
-  .stat .k { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .stat .v { font-size:19px; font-weight:650; margin-top:1px; font-variant-numeric:tabular-nums; white-space:nowrap; }
-  .stat .v.sm { font-size:15px; }
-  .stat.big .v { color:var(--blue); }
-  .err { color:var(--red); font-size:12px; padding:0 4px; }
+  .muted { color:var(--text-2); }
+  .hint { font-size:11px; color:var(--text-3); margin-top:5px; }
+  .link { color:var(--accent); cursor:pointer; text-decoration:none; }
+  .link:hover { text-decoration:underline; }
+
+  /* 按钮 */
+  button { font:inherit; font-size:12px; line-height:1.3; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:5px 11px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:5px; transition:background .15s, border-color .15s, color .15s, opacity .15s; white-space:nowrap; }
+  button:hover { background:var(--hover); }
+  button:active { transform:translateY(.5px); }
+  button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  button.primary { background:var(--accent); border-color:transparent; color:var(--accent-fg); font-weight:600; }
+  button.primary:hover { filter:brightness(1.07); background:var(--accent); }
+  button.danger { background:var(--danger); border-color:transparent; color:#fff; font-weight:600; }
+  button.danger:hover { filter:brightness(1.06); background:var(--danger); }
+  button.danger-ghost { background:transparent; border-color:transparent; color:var(--danger); }
+  button.danger-ghost:hover { background:var(--danger-soft); color:var(--danger); }
+  button.ghost { background:transparent; border-color:transparent; color:var(--text-2); }
+  button.ghost:hover { background:var(--hover); color:var(--text); }
+  button.sm { padding:3px 9px; font-size:11.5px; border-radius:7px; }
+  button.icon { width:28px; height:28px; padding:0; }
+  button.icon svg { width:15px; height:15px; display:block; }
+
+  /* 表单控件 */
+  select, input { font:inherit; font-size:12px; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:4px 8px; height:28px; transition:border-color .15s, box-shadow .15s; }
+  select:hover, input:hover { border-color:var(--text-3); }
+  select:focus, input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+  select { appearance:none; -webkit-appearance:none; padding-right:24px; cursor:pointer;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238b93a1' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat:no-repeat; background-position:right 8px center; }
+  input[type=number] { width:54px; }
+  input[type=checkbox] { width:14px; height:14px; padding:0; height:auto; cursor:pointer; accent-color:var(--accent); }
+  input[type=datetime-local] { width:170px; }
+  #deviceSel { max-width:260px; }
+  #interval { text-align:center; padding:4px 4px; }
+  .unit { color:var(--text-3); font-size:11.5px; }
+
+  /* 顶栏 */
+  .topbar { display:flex; align-items:center; gap:8px; padding:6px 12px; flex-wrap:wrap; row-gap:6px; flex-shrink:0; }
+  .brand { display:flex; align-items:center; gap:8px; min-width:0; }
+  .logo { width:26px; height:26px; border-radius:8px; background:var(--text); color:var(--panel); display:grid; place-items:center; flex-shrink:0; }
+  .logo svg { width:15px; height:15px; display:block; }
+  .brand-txt { display:flex; flex-direction:column; gap:0; min-width:0; }
+  h1 { font-size:14px; font-weight:650; margin:0; letter-spacing:.2px; white-space:nowrap; line-height:1.3; }
+  .sub { color:var(--text-3); font-size:11px; white-space:nowrap; line-height:1.3; }
+
+  .pill { display:inline-flex; align-items:center; gap:6px; height:26px; padding:0 10px; border-radius:999px; background:var(--panel-2); color:var(--text-2); font-size:11.5px; white-space:nowrap; }
+  .pill.on { background:var(--ok-soft); color:var(--ok); font-weight:600; }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--text-3); flex-shrink:0; }
+  .dot.on { background:var(--ok); box-shadow:0 0 0 3px var(--ok-soft); }
+
+  #btnTheme .i-sun { display:none; }
+  html[data-theme="dark"] #btnTheme .i-moon { display:none; }
+  html[data-theme="dark"] #btnTheme .i-sun { display:block; }
+
+  /* 统计条 */
+  .stats { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; flex-shrink:0; }
+  .stat { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:6px 12px; box-shadow:var(--shadow); min-width:0; transition:background .18s, border-color .18s; }
+  .stat .k { font-size:10.5px; color:var(--text-3); letter-spacing:.3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .stat .v { font-size:18px; font-weight:650; margin-top:1px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.25; }
+  .stat .v.sm { font-size:13.5px; font-weight:600; padding-top:3px; }
+  .stat .u { font-size:11px; font-weight:500; color:var(--text-3); margin-left:2px; }
+  .stat.big .v { color:var(--accent); }
+  .err { color:var(--danger); font-size:11.5px; padding:0 4px; margin-top:-2px; }
   .err:empty { display:none; }
-  .app-body { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) clamp(380px, 24vw, 460px); gap:10px; align-items:start; }
-  .main-col { display:flex; flex-direction:column; gap:10px; min-width:0; max-height:100%; overflow-y:auto; }
-  .side-col { display:flex; flex-direction:column; gap:10px; min-height:0; max-height:100%; overflow-y:auto; padding-right:2px; }
-  .side-col > .card { flex-shrink:0; padding:10px 12px; }
-  #chartCard { display:flex; flex-direction:column; flex-shrink:0; width:100%; }
-  #histCard { display:flex; flex-direction:column; flex-shrink:0; }
-  #histCard .scroll { max-height:clamp(120px, 26vh, 240px); }
-  canvas.fixed-chart { width:960px; height:300px; display:block; margin:0 auto; }
+
+  /* 主体布局 */
+  .app-body { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) clamp(340px,23vw,430px); gap:8px; align-items:start; }
+  .main-col { display:flex; flex-direction:column; gap:8px; min-width:0; max-height:100%; overflow-y:auto; padding-right:2px; }
+  .side-col { display:flex; flex-direction:column; gap:8px; min-height:0; max-height:100%; overflow-y:auto; padding-right:2px; }
+  .side-col > .card { flex-shrink:0; padding:8px 10px 9px; }
+  .side-col .row { gap:5px; }
+  .side-col button { padding:3px 8px; font-size:11.5px; }
+  .side-col select { height:26px; font-size:11.5px; padding:3px 22px 3px 7px; }
+
+  /* 曲线卡 */
+  #chartCard { display:flex; flex-direction:column; flex-shrink:0; width:100%; padding:8px 10px 10px; }
+  .chart-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; }
+  .tabs { display:inline-flex; gap:2px; padding:3px; background:var(--panel-2); border-radius:9px; }
+  .tab { border:0; background:transparent; color:var(--text-2); padding:0 12px; height:26px; font-size:12px; font-weight:600; border-radius:7px; }
+  .tab:hover { color:var(--text); background:transparent; }
+  .tab.active { background:var(--panel); color:var(--text); box-shadow:0 1px 2px rgba(0,0,0,.10); }
+  html[data-theme="dark"] .tab.active { box-shadow:0 1px 2px rgba(0,0,0,.45); }
+
+  .bar { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:11.5px; }
+  .bar.boxed { background:var(--inset); border:1px solid var(--line-2); border-radius:9px; padding:4px 7px; margin-bottom:6px; }
+  .bar select { height:26px; font-size:11.5px; padding:3px 22px 3px 7px; }
+  .bar button { padding:3px 8px; font-size:11.5px; }
+  #clipInfo, #cutInfo { font-size:11px; }
+  #clipStart, #clipEnd { font-size:11px; height:26px; padding:3px 6px; }
+  #cutSource { max-width:330px; }
+
+  canvas.fixed-chart { width:960px; height:300px; display:block; }
   .chart-scroll { overflow:auto; }
   #chartLive, #chartCmp, #chartCut { flex:0 0 auto; overflow:auto; }
-  .chart-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
-  .bar { padding:4px 8px; background:#f7f9fb; border:1px solid #eef0f3; border-radius:8px; font-size:12px; display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
-  #chartCut .bar { margin-bottom:8px; }
-  .sec-title { font-size:13px; font-weight:600; margin:0 0 8px; white-space:nowrap; }
-  table { width:100%; border-collapse:collapse; font-size:12px; }
-  th, td { text-align:left; padding:5px 6px; border-bottom:1px solid #eef0f3; white-space:nowrap; }
-  th { color:var(--muted); font-weight:600; background:#f9fafb; position:sticky; top:0; z-index:1; }
-  .scroll { max-height:clamp(110px, 20vh, 230px); overflow:auto; border:1px solid #eef0f3; border-radius:8px; }
-  tr.sel { background:#eff6ff; }
-  .link { color:var(--blue); cursor:pointer; text-decoration:none; margin-right:7px; }
-  .link:hover { text-decoration:underline; }
-  .muted { color:var(--muted); }
-  .hint { font-size:11.5px; color:var(--muted); margin-top:6px; }
-  .side-col button { padding:5px 9px; font-size:12px; }
-  .side-col .row { gap:6px; }
-  .ghost { border-color:transparent; background:transparent; color:var(--muted); }
-  .ghost:hover { background:#f3f4f6; color:var(--text); }
-  .mask { position:fixed; inset:0; z-index:80; display:none; align-items:center; justify-content:center; background:rgba(15,23,42,.45); }
+  .cmp-wrap { position:relative; margin:0 auto; width:960px; }
+  #cutChart { cursor:crosshair; user-select:none; -webkit-user-select:none; touch-action:none; }
+
+  .legend { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; }
+  .lg { display:inline-flex; align-items:center; gap:5px; font-size:11px; padding:2px 8px 2px 6px; border:1px solid var(--line); border-radius:999px; cursor:pointer; user-select:none; background:var(--panel); color:var(--text-2); transition:background .15s, color .15s, opacity .15s; }
+  .lg:hover { background:var(--hover); color:var(--text); }
+  .lg.off { opacity:.38; text-decoration:line-through; }
+  .lg .sw { width:11px; height:3px; border-radius:2px; display:inline-block; flex-shrink:0; }
+
+  #cmpTip, #liveTip { position:absolute; pointer-events:none; display:none; background:var(--tip-bg); color:var(--tip-fg); font-size:11px; padding:6px 8px; border-radius:7px; z-index:20; white-space:nowrap; line-height:1.55; box-shadow:0 4px 14px rgba(0,0,0,.22); font-variant-numeric:tabular-nums; }
+  #cmpTip b, #liveTip b { font-weight:650; }
+
+  /* 表格 / 滚动区 */
+  .sec-title { font-size:12.5px; font-weight:650; margin:0; white-space:nowrap; display:inline-flex; align-items:center; gap:6px; min-width:0; }
+  .badge { display:inline-grid; place-items:center; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--panel-2); color:var(--text-2); font-size:11px; font-weight:600; font-variant-numeric:tabular-nums; }
+  table { width:100%; border-collapse:collapse; font-size:11.5px; font-variant-numeric:tabular-nums; }
+  th, td { text-align:left; padding:3px 6px; border-bottom:1px solid var(--line-2); white-space:nowrap; vertical-align:middle; }
+  th { color:var(--text-3); font-weight:600; background:var(--inset); position:sticky; top:0; z-index:1; border-bottom:1px solid var(--line); padding:4px 6px; }
+  td.num, th.num { text-align:right; }
+  tbody tr:last-child td { border-bottom:0; }
+  .scroll { max-height:clamp(96px,18vh,210px); overflow:auto; border:1px solid var(--line-2); border-radius:8px; background:var(--panel); }
+
+  /* 历史记录：紧凑列表 */
+  #histCard { display:flex; flex-direction:column; flex-shrink:0; padding:8px 10px 9px; }
+  .hist-head { display:flex; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap; }
+  .hist-tools { margin-left:auto; display:flex; align-items:center; gap:4px; }
+  #histCard .scroll { max-height:clamp(84px,16vh,176px); }
+  table.hist { table-layout:fixed; }
+  #recBody tr[data-id] { cursor:pointer; }
+  #recBody tr[data-id]:hover td { background:var(--hover); }
+  #recBody tr.sel td { background:var(--accent-soft); }
+  #recBody td.dev { max-width:128px; overflow:hidden; text-overflow:ellipsis; }
+  #recBody td { color:var(--text-2); }
+  #recBody td:nth-child(2) { color:var(--text); font-weight:500; }
+  #recBody td.num { color:var(--text); }
+  .c-chk { width:26px; padding-right:2px; }
+  .c-act { width:52px; text-align:right; padding-left:0; }
+  .icon-act { display:inline-grid; place-items:center; width:22px; height:22px; border:0; background:transparent; color:var(--text-3); border-radius:6px; padding:0; opacity:.55; }
+  tr:hover .icon-act, .icon-act:focus-visible { opacity:1; }
+  .icon-act:hover { background:var(--panel-2); color:var(--text); }
+  .icon-act.del:hover { background:var(--danger-soft); color:var(--danger); }
+  .icon-act svg { width:13px; height:13px; display:block; }
+
+  /* 右侧卡片 */
+  #detailTitle { overflow:hidden; text-overflow:ellipsis; }
+  #detailBody .scroll { max-height:clamp(150px,32vh,330px); margin-top:6px; }
+  #cmpStatsWrap .scroll { max-height:clamp(100px,20vh,200px); margin-top:6px; }
+  .side-col .hint { margin-top:5px; }
+
+  /* 扫码浮层 / toast */
+  .mask { position:fixed; inset:0; z-index:80; display:none; align-items:center; justify-content:center; background:rgba(8,10,14,.55); backdrop-filter:blur(2px); }
   .mask.open { display:flex; }
-  .modal { width:310px; max-width:calc(100vw - 32px); background:#fff; border-radius:14px; padding:14px 18px 16px; box-shadow:0 18px 48px rgba(15,23,42,.28); display:flex; flex-direction:column; gap:10px; }
-  .m-title { font-size:14px; font-weight:600; }
+  .modal { width:304px; max-width:calc(100vw - 32px); background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:14px 16px 16px; box-shadow:0 20px 50px rgba(0,0,0,.4); display:flex; flex-direction:column; gap:10px; }
+  .m-title { font-size:14px; font-weight:650; }
   .qr-box { width:212px; height:212px; margin:0 auto; border:1px solid var(--line); border-radius:10px; display:flex; align-items:center; justify-content:center; background:#fff; }
   .qr-box img { width:200px; height:200px; object-fit:contain; display:none; }
-  #qrState { font-size:12px; color:var(--muted); text-align:center; min-height:17px; }
-  #qrState.ok { color:var(--green); font-weight:600; }
-  #qrState.bad { color:var(--red); }
+  #qrState { font-size:12px; color:var(--text-2); text-align:center; min-height:17px; }
+  #qrState.ok { color:var(--ok); font-weight:600; }
+  #qrState.bad { color:var(--danger); }
   #qrRetry { display:none; align-self:center; }
-  #toast { position:fixed; left:50%; bottom:26px; z-index:120; max-width:86vw; padding:9px 16px; border-radius:8px; background:rgba(17,24,39,.92); color:#fff; font-size:12.5px; opacity:0; transform:translate(-50%,10px); transition:.22s; pointer-events:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #toast { position:fixed; left:50%; bottom:22px; z-index:120; max-width:86vw; padding:8px 14px; border-radius:8px; background:var(--tip-bg); color:var(--tip-fg); font-size:12px; opacity:0; transform:translate(-50%,10px); transition:.22s; pointer-events:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #toast.show { opacity:1; transform:translate(-50%,0); }
-  .app-foot { display:flex; align-items:center; gap:8px; padding:0 4px; font-size:11.5px; color:var(--muted); flex-shrink:0; }
-  .app-foot a { color:var(--muted); text-decoration:none; }
-  .app-foot a:hover { color:var(--blue); text-decoration:underline; }
-  .tabs { display:flex; gap:4px; margin-bottom:8px; }
-  .tab { border:1px solid transparent; background:transparent; color:var(--muted); padding:6px 14px; font-size:13px; font-weight:600; border-radius:7px; font-family:inherit; }
-  .tab:hover { background:#eef2f7; color:var(--text); }
-  .tab.active { background:var(--blue); border-color:var(--blue); color:#fff; }
-  .legend { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
-  .lg { display:flex; align-items:center; gap:5px; font-size:11.5px; padding:3px 7px; border:1px solid var(--line); border-radius:6px; cursor:pointer; user-select:none; background:#fff; }
-  .lg.off { opacity:.4; text-decoration:line-through; }
-  .lg .sw { width:12px; height:3px; border-radius:2px; display:inline-block; }
-  #cmpTip { position:absolute; pointer-events:none; display:none; background:rgba(17,24,39,.92); color:#fff; font-size:11px; padding:7px 9px; border-radius:6px; z-index:20; white-space:nowrap; line-height:1.6; }
-  .cmp-wrap { position:relative; margin:0 auto; }
-  #cutChart { cursor:crosshair; user-select:none; -webkit-user-select:none; touch-action:none; }
-  #clipInfo, #cutInfo { font-size:11.5px; }
-  #clipStart, #clipEnd { font-size:11.5px; padding:4px 6px; }
-  #cutSource { max-width:360px; }
+
+  /* 页脚 */
+  .app-foot { display:flex; align-items:center; gap:6px; padding:0 4px; font-size:11px; color:var(--text-3); flex-shrink:0; }
+  .app-foot a { color:var(--text-3); text-decoration:none; transition:color .15s; }
+  .app-foot a:hover { color:var(--accent); }
+
   @media (max-width:1200px) {
-    .app-body { grid-template-columns:minmax(0,1fr) 360px; }
+    .app-body { grid-template-columns:minmax(0,1fr) 340px; }
   }
 </style>
+<script>
+(function(){
+  var t = null;
+  try { t = localStorage.getItem('mpm-theme'); } catch(e) {}
+  if(!t) t = (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', t);
+})();
+</script>
 </head>
 <body>
 <div class="app">
   <header class="card topbar">
     <div class="brand">
-      <h1>米家插座监测台</h1>
-      <div class="sub">局域网直连 · 停止时自动保存记录</div>
+      <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.2 2 4.5 13.4h5.9L9 22l8.7-11.6h-5.9L13.2 2z"/></svg></span>
+      <div class="brand-txt">
+        <h1>米家插座监测台</h1>
+        <div class="sub">局域网直连 · 停止时自动保存记录</div>
+      </div>
     </div>
     <span class="grow"></span>
     <span class="pill" id="statusPill"><span class="dot" id="dot"></span><span id="statusText">未开始</span></span>
     <select id="deviceSel" title="监测设备"></select>
-    <label class="muted" for="interval">间隔</label>
+    <span class="unit" title="采样间隔（秒）">间隔</span>
     <input id="interval" type="number" min="0.5" max="30" step="0.5" value="2" title="采样间隔（秒）">
-    <span class="muted">秒</span>
-    <button id="btnToggle" class="primary" style="min-width:96px">开始监测</button>
+    <span class="unit">秒</span>
+    <button id="btnToggle" class="primary" style="min-width:92px">开始监测</button>
     <button id="btnAdd">＋ 扫码添加设备</button>
+    <button id="btnTheme" class="icon" title="切换浅色 / 深色主题" aria-label="切换主题">
+      <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg>
+      <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
   </header>
 
   <div class="stats">
-    <div class="stat big"><div class="k">瞬时功率</div><div class="v"><span id="sW">--</span> W</div></div>
-    <div class="stat"><div class="k">电压 / 电流</div><div class="v"><span id="sV">--</span> V / <span id="sA">--</span> A</div></div>
-    <div class="stat"><div class="k">累计电量（积分）</div><div class="v"><span id="sKwh">--</span> kWh</div></div>
-    <div class="stat"><div class="k">本次峰值 / 均值</div><div class="v sm"><span id="sPeak">--</span> / <span id="sAvg">--</span> W</div></div>
+    <div class="stat big"><div class="k">瞬时功率</div><div class="v"><span id="sW">--</span><span class="u">W</span></div></div>
+    <div class="stat"><div class="k">电压 / 电流</div><div class="v"><span id="sV">--</span><span class="u">V</span><span class="u" style="margin:0 3px">/</span><span id="sA">--</span><span class="u">A</span></div></div>
+    <div class="stat"><div class="k">累计电量（积分）</div><div class="v"><span id="sKwh">--</span><span class="u">kWh</span></div></div>
+    <div class="stat"><div class="k">本次峰值 / 均值</div><div class="v sm"><span id="sPeak">--</span><span class="u">/</span> <span id="sAvg">--</span><span class="u">W</span></div></div>
     <div class="stat"><div class="k">采样点数</div><div class="v"><span id="sCount">0</span></div></div>
   </div>
   <div id="err" class="err"></div>
@@ -821,7 +950,7 @@ PAGE_HTML = r"""<!DOCTYPE html>
     <main class="main-col">
       <div class="card" id="chartCard">
         <div class="chart-head">
-          <div class="tabs">
+          <div class="tabs" role="tablist">
             <button class="tab active" data-chart="live">实时监测</button>
             <button class="tab" data-chart="cmp">叠加对比</button>
             <button class="tab" data-chart="cut">截取曲线</button>
@@ -837,36 +966,39 @@ PAGE_HTML = r"""<!DOCTYPE html>
               <option value="last60">最近 1 小时</option>
               <option value="custom">自定义时间段</option>
             </select>
-            <span id="clipCustom" style="display:none;align-items:center;gap:6px">
+            <span id="clipCustom" style="display:none;align-items:center;gap:5px">
               <input id="clipStart" type="datetime-local" step="1">
               <span class="muted">至</span>
               <input id="clipEnd" type="datetime-local" step="1">
-              <button id="btnClipApply" class="blue">应用</button>
+              <button id="btnClipApply" class="primary">应用</button>
             </span>
-            <button id="btnClipCancel" style="display:none">取消截取</button>
+            <button id="btnClipCancel" class="ghost" style="display:none">取消截取</button>
             <span id="clipInfo" class="muted"></span>
           </div>
         </div>
         <div id="chartLive" class="chart-scroll">
-          <canvas id="liveChart" class="fixed-chart"></canvas>
+          <div class="cmp-wrap">
+            <canvas id="liveChart" class="fixed-chart"></canvas>
+            <div id="liveTip"></div>
+          </div>
         </div>
         <div id="chartCmp" class="chart-scroll" style="display:none">
-          <div class="cmp-wrap" style="width:960px">
+          <div class="cmp-wrap">
             <canvas id="cmpChart" class="fixed-chart"></canvas>
             <div id="cmpTip"></div>
           </div>
           <div class="legend" id="cmpLegend"></div>
         </div>
         <div id="chartCut" class="chart-scroll" style="display:none">
-          <div class="bar">
+          <div class="bar boxed">
             <span class="muted">数据源</span>
             <select id="cutSource"></select>
-            <button id="btnCutAdd" class="blue" disabled>添加为对比片段</button>
-            <button id="btnCutClear">清除选区</button>
+            <button id="btnCutAdd" class="primary" disabled>添加为对比片段</button>
+            <button id="btnCutClear" class="ghost">清除选区</button>
             <span class="grow"></span>
             <span id="cutInfo" class="muted"></span>
           </div>
-          <div class="cmp-wrap" style="width:960px">
+          <div class="cmp-wrap">
             <canvas id="cutChart" class="fixed-chart"></canvas>
           </div>
           <div class="hint">拖动选择时间段，拖手柄微调、拖中间平移；点「添加为对比片段」加入叠加对比。</div>
@@ -874,16 +1006,25 @@ PAGE_HTML = r"""<!DOCTYPE html>
       </div>
 
       <div class="card" id="histCard">
-        <div class="row" style="margin-bottom:8px">
-          <div class="sec-title grow" style="margin:0">历史记录（<span id="recTotal">0</span> 条）</div>
-          <button id="btnCompare" class="blue" disabled>叠加对比 (<span id="selCount">0</span>)</button>
-          <button id="btnDelSel" class="danger" disabled>删除所选 (<span id="delCount">0</span>)</button>
-          <button id="btnSummary">导出汇总 CSV</button>
-          <button id="btnRefresh">刷新</button>
+        <div class="hist-head">
+          <div class="sec-title">历史记录 <span class="badge" id="recTotal">0</span></div>
+          <div class="hist-tools">
+            <button id="btnCompare" class="primary sm" disabled>叠加对比 <span id="selCount">0</span></button>
+            <button id="btnDelSel" class="danger-ghost sm" disabled>删除 <span id="delCount">0</span></button>
+            <button id="btnSummary" class="ghost sm">导出汇总</button>
+            <button id="btnRefresh" class="ghost icon" title="刷新列表" aria-label="刷新列表">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg>
+            </button>
+          </div>
         </div>
         <div class="scroll">
-          <table>
-            <thead><tr><th style="width:26px"><input type="checkbox" id="chkAll" title="全选/取消"></th><th>开始时间</th><th>设备</th><th>时长</th><th>点数</th><th>峰值 W</th><th>均值 W</th><th>电量 kWh</th><th>操作</th></tr></thead>
+          <table class="hist">
+            <colgroup><col style="width:30px"><col style="width:150px"><col><col style="width:128px"><col style="width:84px"><col style="width:84px"><col style="width:96px"><col style="width:54px"></colgroup>
+            <thead><tr>
+              <th class="c-chk"><input type="checkbox" id="chkAll" title="全选 / 取消"></th>
+              <th>开始时间</th><th>设备</th><th>时长 / 点数</th>
+              <th class="num">峰值 W</th><th class="num">均值 W</th><th class="num">电量 kWh</th><th class="c-act"></th>
+            </tr></thead>
             <tbody id="recBody"></tbody>
           </table>
         </div>
@@ -892,11 +1033,11 @@ PAGE_HTML = r"""<!DOCTYPE html>
 
     <aside class="side-col">
       <div class="card">
-        <div class="row" style="margin-bottom:8px">
-          <div class="sec-title grow" style="margin:0" id="detailTitle">记录详情</div>
-          <a id="detailCsv" class="link" href="#" download>导出 CSV</a>
+        <div class="row">
+          <div class="sec-title grow" id="detailTitle">记录详情</div>
+          <a id="detailCsv" class="link" href="#" download style="display:none">导出 CSV</a>
         </div>
-        <div id="detailEmpty" class="muted">点击历史记录中的「查看」，显示逐点数据。</div>
+        <div id="detailEmpty" class="muted" style="font-size:11.5px;margin-top:6px">点击历史记录中的任意一行，查看逐点数据。</div>
         <div id="detailBody" style="display:none">
           <div class="scroll">
             <table>
@@ -908,20 +1049,20 @@ PAGE_HTML = r"""<!DOCTYPE html>
       </div>
 
       <div class="card" id="cmpCard">
-        <div class="row" style="margin-bottom:8px">
-          <div class="sec-title grow" style="margin:0">叠加对比</div>
+        <div class="row">
+          <div class="sec-title grow">叠加对比</div>
           <select id="cmpAlign" title="时间轴">
             <option value="relative">相对起点</option>
             <option value="absolute">绝对时间</option>
           </select>
-          <button id="btnCmpCsv">导出 CSV</button>
-          <button id="btnCmpClear">清空</button>
+          <button id="btnCmpCsv" class="ghost">导出 CSV</button>
+          <button id="btnCmpClear" class="ghost">清空</button>
         </div>
-        <div id="cmpEmpty" class="muted">勾选 ≥2 条记录点「叠加对比」；片段来自「截取曲线」。</div>
+        <div id="cmpEmpty" class="muted" style="font-size:11.5px;margin-top:6px">勾选 ≥2 条记录点「叠加对比」；片段来自「截取曲线」。</div>
         <div id="cmpStatsWrap" style="display:none">
           <div class="scroll">
             <table>
-              <thead><tr><th>曲线</th><th>峰值 W</th><th>均值 W</th><th>电量 kWh</th><th>操作</th></tr></thead>
+              <thead><tr><th>曲线</th><th class="num">峰值 W</th><th class="num">均值 W</th><th class="num">电量 kWh</th><th class="c-act"></th></tr></thead>
               <tbody id="cmpStats"></tbody>
             </table>
           </div>
@@ -939,17 +1080,17 @@ PAGE_HTML = r"""<!DOCTYPE html>
 
 <div class="mask" id="qrMask">
   <div class="modal">
-    <div class="row"><strong class="m-title grow">扫码添加设备</strong><button id="qrClose" class="ghost" title="关闭">✕</button></div>
+    <div class="row"><strong class="m-title grow">扫码添加设备</strong><button id="qrClose" class="ghost icon" title="关闭" aria-label="关闭">✕</button></div>
     <div class="qr-box"><img id="qrImg" alt="米家登录二维码"></div>
     <div id="qrState">正在生成二维码…</div>
     <div class="hint" style="margin:0;text-align:left">打开米家 App →「我的」→ 右上角「扫一扫」，确认登录后自动读取插座的 IP 和 32 位 Token 并添加。</div>
-    <button id="qrRetry" class="blue">重新生成二维码</button>
+    <button id="qrRetry" class="primary">重新生成二维码</button>
   </div>
 </div>
 <div id="toast"></div>
 <script>
 const $ = id => document.getElementById(id);
-const COLORS = ['#2563eb','#dc2626','#16a34a','#d97706','#7c3aed','#0891b2','#db2777','#65a30d'];
+let TC = null;   /* 当前主题色板，随 data-theme 切换 */
 const CHART_W = 960, CHART_H = 300, PAD = {l:62,r:18,t:16,b:30};
 const PLOT = {x0:PAD.l, x1:CHART_W-PAD.r, y0:PAD.t, y1:CHART_H-PAD.b, w:CHART_W-PAD.l-PAD.r, h:CHART_H-PAD.t-PAD.b};
 const LAST_SEC = {last1:60, last5:300, last15:900, last60:3600};
@@ -961,6 +1102,29 @@ let checkedIds = new Set(), cmpSeries = [], cmpHidden = new Set();
 let clip = {mode:'all', start:0, end:0};
 let cutCache = {id:'', points:[]}, cutSel = null, cutDrag = null, cutGeom = null;
 let cmpHoverX = null, fragSeq = 0;
+let liveHoverX = null, liveGeom = null;
+
+/* ===================== 主题（浅色 / 深色） ===================== */
+function readTheme(){
+  const cs = getComputedStyle(document.documentElement);
+  const g = n => cs.getPropertyValue(n).trim();
+  TC = {
+    bg:g('--chart-bg'), grid:g('--chart-grid'), text:g('--chart-text'),
+    idle:g('--chart-idle'), hover:g('--chart-hover'), accent:g('--accent'), warn:g('--warn'),
+    cutFill:g('--chart-cut-fill'),
+    palette:g('--palette').split(',').map(x=>x.trim()).filter(Boolean),
+  };
+}
+function setTheme(name){
+  document.documentElement.setAttribute('data-theme', name);
+  try{ localStorage.setItem('mpm-theme', name); }catch(e){}
+  readTheme();
+  liveHoverX = null; if($('liveTip')) $('liveTip').style.display = 'none';
+  cmpHoverX = null; if($('cmpTip')) $('cmpTip').style.display = 'none';
+  redrawCurrentChart();
+  renderCompare(false);
+}
+readTheme();
 
 function fmtDur(s){ s=Math.round(s||0); return `${Math.floor(s/3600)}h${String(Math.floor(s%3600/60)).padStart(2,'0')}m${String(s%60).padStart(2,'0')}s`; }
 function hhmmss(t){ return new Date(t*1000).toLocaleTimeString('zh-CN',{hour12:false}); }
@@ -986,28 +1150,28 @@ function chartBegin(canvas){
   canvas.width = CHART_W*dpr; canvas.height = CHART_H*dpr;
   const ctx = canvas.getContext('2d');
   ctx.setTransform(dpr,0,0,dpr,0,0);
-  ctx.fillStyle = '#fbfcfe'; ctx.fillRect(0,0,CHART_W,CHART_H);
+  ctx.fillStyle = TC.bg; ctx.fillRect(0,0,CHART_W,CHART_H);
   return ctx;
 }
 function chartGrid(ctx, ymax, ticks){
-  ctx.font = '11px sans-serif'; ctx.lineWidth = 1;
+  ctx.font = '11px -apple-system,"Segoe UI","Microsoft YaHei",sans-serif'; ctx.lineWidth = 1;
   for(let i=0;i<=4;i++){
-    const yy = PLOT.y1 - (PLOT.h*i/4);
-    ctx.strokeStyle = '#e5e7eb';
+    const yy = Math.round(PLOT.y1 - (PLOT.h*i/4)) + .5;
+    ctx.strokeStyle = TC.grid;
     ctx.beginPath(); ctx.moveTo(PLOT.x0, yy); ctx.lineTo(PLOT.x1, yy); ctx.stroke();
     if(ymax){
-      ctx.fillStyle = '#6b7280'; ctx.textAlign = 'right';
+      ctx.fillStyle = TC.text; ctx.textAlign = 'right';
       ctx.fillText((ymax*i/4).toFixed(1)+' W', PLOT.x0-8, yy+4);
     }
   }
   (ticks||[]).forEach(t=>{
-    ctx.fillStyle = '#6b7280';
+    ctx.fillStyle = TC.text;
     ctx.textAlign = t.x > PLOT.x1 - 32 ? 'right' : (t.x < PLOT.x0 + 32 ? 'left' : 'center');
-    ctx.fillText(t.label, t.x, CHART_H-8);
+    ctx.fillText(t.label, t.x, CHART_H-9);
   });
 }
 function chartMsg(ctx, msg){
-  ctx.fillStyle = '#9ca3af'; ctx.font = '13px "Microsoft YaHei",sans-serif'; ctx.textAlign = 'center';
+  ctx.fillStyle = TC.text; ctx.font = '12.5px -apple-system,"Segoe UI","Microsoft YaHei",sans-serif'; ctx.textAlign = 'center';
   ctx.fillText(msg, CHART_W/2, CHART_H/2);
 }
 function plotLine(ctx, points, xFn, yFn, color, fill){
@@ -1095,7 +1259,7 @@ $('btnClipCancel').onclick = clearClip;
 function redrawCurrentChart(){
   if(activeChart === 'live'){
     const pts = lastStatus ? clipPoints(lastStatus.points) : [];
-    drawChart($('liveChart'), pts, lastStatus && lastStatus.running ? '#2563eb' : '#93a3b8');
+    drawChart($('liveChart'), pts, !!(lastStatus && lastStatus.running));
   } else if(activeChart === 'cmp'){
     drawCompareChart();
   } else {
@@ -1119,11 +1283,16 @@ function switchChart(name){
 document.querySelectorAll('.tab[data-chart]').forEach(b=>b.onclick=()=>switchChart(b.dataset.chart));
 
 /* ===================== 实时监测曲线 ===================== */
-function drawChart(canvas, points, color){
+function livePoints(){
+  return lastStatus ? clipPoints(lastStatus.points) : [];
+}
+function drawChart(canvas, points, running){
   const ctx = chartBegin(canvas);
+  liveGeom = null;
   if(!points || !points.length){
     chartGrid(ctx, 0, []);
-    chartMsg(ctx, '暂无数据，点击「开始监测」');
+    chartMsg(ctx, '暂无数据，点击「开始监测」开始采集');
+    if($('liveTip')) $('liveTip').style.display = 'none';
     return;
   }
   const t0 = points[0].t, t1 = points[points.length-1].t, span = Math.max(t1-t0, 1e-6);
@@ -1133,13 +1302,56 @@ function drawChart(canvas, points, color){
   const ticks = [];
   if(span > 2) for(let i=0;i<=4;i++){ const tt = t0 + span*i/4; ticks.push({x:X(tt), label:hhmmss(tt)}); }
   chartGrid(ctx, ymax, ticks);
-  plotLine(ctx, points, X, Y, color, true);
+  plotLine(ctx, points, X, Y, running ? TC.accent : TC.idle, true);
+  liveGeom = {pts:points, t0, span, ymax, X, Y};
+  if(liveHoverX != null){
+    const hx = Math.max(PLOT.x0, Math.min(PLOT.x1, liveHoverX));
+    const p = pointAt(points, t0 + (hx - PLOT.x0)/PLOT.w*span, Math.max(span*0.02, 1.5));
+    if(p){
+      ctx.save();
+      ctx.setLineDash([4,3]); ctx.strokeStyle = TC.hover; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(X(p.t), PLOT.y0); ctx.lineTo(X(p.t), PLOT.y1); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(X(p.t), Y(p.w), 3.5, 0, Math.PI*2);
+      ctx.fillStyle = TC.accent; ctx.fill();
+      ctx.strokeStyle = TC.bg; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.restore();
+    }
+  }
 }
+$('liveChart').addEventListener('mousemove', e=>{
+  const pts = livePoints();
+  if(!pts.length || !liveGeom) return;
+  const canvas = $('liveChart'), rect = canvas.getBoundingClientRect();
+  liveHoverX = canvasX(canvas, e.clientX);
+  drawChart(canvas, pts, !!(lastStatus && lastStatus.running));
+  const tip = $('liveTip'), g = liveGeom;
+  if(!g){ tip.style.display = 'none'; return; }
+  const hx = Math.max(PLOT.x0, Math.min(PLOT.x1, liveHoverX));
+  const p = pointAt(g.pts, g.t0 + (hx - PLOT.x0)/PLOT.w*g.span, Math.max(g.span*0.02, 1.5));
+  if(!p){ tip.style.display = 'none'; return; }
+  const detail = [p.w.toFixed(2)+' W'];
+  if(p.v != null) detail.push(p.v.toFixed(0)+' V');
+  if(p.a != null) detail.push(p.a.toFixed(2)+' A');
+  tip.innerHTML = `<b>${hhmmss(p.t)}</b><br>${detail.join(' · ')}`;
+  tip.style.display = 'block';
+  const px = g.X(p.t);
+  const left = px + 14 + tip.offsetWidth > CHART_W ? px - tip.offsetWidth - 14 : px + 14;
+  tip.style.left = Math.max(4, left)+'px';
+  tip.style.top = Math.max(4, Math.min(e.clientY - rect.top - 12, CHART_H - tip.offsetHeight - 4))+'px';
+});
+$('liveChart').addEventListener('mouseleave', ()=>{
+  if(liveHoverX == null) return;
+  liveHoverX = null;
+  $('liveTip').style.display = 'none';
+  drawChart($('liveChart'), livePoints(), !!(lastStatus && lastStatus.running));
+});
 
 /* ===================== 叠加对比 ===================== */
 function curveName(s){ return s.isFrag ? s.name : s.started_at; }
 function buildCmpSeries(){
-  cmpSeries.forEach((s,i)=>s.color = COLORS[i%COLORS.length]);
+  const pal = TC.palette;
+  cmpSeries.forEach((s,i)=>s.color = pal[i%pal.length]);
   const ids = new Set(cmpSeries.map(s=>s.id));
   for(const id of [...cmpHidden]) if(!ids.has(id)) cmpHidden.delete(id);
 }
@@ -1179,7 +1391,7 @@ function drawCompareChart(){
   items.forEach(o=>plotLine(ctx, o.pts, t=>X(o,t), Y, o.s.color, false));
   if(cmpHoverX != null){
     const hx = Math.max(PLOT.x0, Math.min(PLOT.x1, cmpHoverX));
-    ctx.save(); ctx.setLineDash([4,3]); ctx.strokeStyle = '#6b7280'; ctx.lineWidth = 1;
+    ctx.save(); ctx.setLineDash([4,3]); ctx.strokeStyle = TC.hover; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(hx, PLOT.y0); ctx.lineTo(hx, PLOT.y1); ctx.stroke(); ctx.restore();
   }
 }
@@ -1322,20 +1534,20 @@ function drawCutChart(){
   const ticks = [];
   if(span > 2) for(let i=0;i<=5;i++){ const tt = t0+span*i/5; ticks.push({x:X(tt), label:hhmmss(tt)}); }
   chartGrid(ctx, ymax, ticks);
-  plotLine(ctx, pts, X, Y, '#2563eb', true);
+  plotLine(ctx, pts, X, Y, TC.accent, true);
   if(cutSel){
     const s0 = Math.max(t0, Math.min(cutSel.start, cutSel.end));
     const s1 = Math.min(t1, Math.max(cutSel.start, cutSel.end));
     if(s1 >= s0){
       const xs = X(s0), xe = X(s1);
       ctx.save();
-      ctx.fillStyle = 'rgba(217,119,6,.16)';
+      ctx.fillStyle = TC.cutFill;
       ctx.fillRect(xs, PLOT.y0, Math.max(xe-xs, 1), PLOT.h);
-      ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2;
+      ctx.strokeStyle = TC.warn; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(xs, PLOT.y0); ctx.lineTo(xs, PLOT.y1);
       ctx.moveTo(xe, PLOT.y0); ctx.lineTo(xe, PLOT.y1); ctx.stroke();
       const hy = PLOT.y0 + PLOT.h/2;
-      ctx.fillStyle = '#d97706';
+      ctx.fillStyle = TC.warn;
       ctx.fillRect(xs-3.5, hy-16, 7, 32);
       ctx.fillRect(xe-3.5, hy-16, 7, 32);
       ctx.restore();
@@ -1477,6 +1689,7 @@ function updateCheckUI(recs){
 function clearDetail(){
   selectedRec = null;
   $('detailTitle').textContent = '记录详情';
+  $('detailCsv').style.display = 'none';
   $('detailBody').style.display = 'none';
   $('detailEmpty').style.display = 'block';
 }
@@ -1484,24 +1697,30 @@ async function loadRecords(){
   const recs = await api('/api/records');
   lastRecs = recs;
   $('recTotal').textContent = recs.length;
-  $('recBody').innerHTML = recs.map(r=>`<tr data-id="${r.id}" class="${selectedRec===r.id?'sel':''}">
-    <td><input type="checkbox" class="rec-chk" ${checkedIds.has(r.id)?'checked':''}></td>
-    <td>${r.started_at}</td><td>${r.device_name}</td><td>${fmtDur(r.duration)}</td><td>${r.count}</td>
-    <td>${r.stats.peak_w.toFixed(2)}</td><td>${r.stats.avg_w.toFixed(2)}</td><td>${r.stats.kwh.toFixed(5)}</td>
-    <td><span class="link act-view">查看</span><span class="link act-csv">CSV</span><span class="link act-del">删除</span></td></tr>`).join('')
-    || '<tr><td colspan="9" class="muted">暂无历史记录</td></tr>';
+  const svgCsv = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 20h16"/></svg>';
+  const svgDel = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
+  $('recBody').innerHTML = recs.map(r=>`<tr data-id="${r.id}" class="${selectedRec===r.id?'sel':''}" title="${r.device_name}">
+    <td class="c-chk"><input type="checkbox" class="rec-chk" ${checkedIds.has(r.id)?'checked':''}></td>
+    <td>${r.started_at}</td><td class="dev">${r.device_name}</td>
+    <td>${fmtDur(r.duration)} <span class="muted">·</span> ${r.count} 点</td>
+    <td class="num">${r.stats.peak_w.toFixed(2)}</td><td class="num">${r.stats.avg_w.toFixed(2)}</td><td class="num">${r.stats.kwh.toFixed(5)}</td>
+    <td class="c-act"><button class="icon-act act-csv" title="导出 CSV" aria-label="导出 CSV">${svgCsv}</button><button class="icon-act del act-del" title="删除" aria-label="删除">${svgDel}</button></td></tr>`).join('')
+    || '<tr><td colspan="8" class="muted" style="padding:10px 8px">暂无历史记录，点「开始监测」采集后会自动保存</td></tr>';
   updateCheckUI(recs);
   refreshCutSources();
   if(activeChart === 'cut' && $('cutSource').value !== cutCache.id) loadCutSource();
   document.querySelectorAll('#recBody tr[data-id]').forEach(tr=>{
     const id = tr.dataset.id;
-    tr.querySelector('.rec-chk').onchange = e=>{
+    const chk = tr.querySelector('.rec-chk');
+    chk.onclick = e=>e.stopPropagation();
+    chk.onchange = e=>{
       if(e.target.checked) checkedIds.add(id); else checkedIds.delete(id);
       updateCheckUI(recs);
     };
-    tr.querySelector('.act-view').onclick = ()=>selectRecord(id);
-    tr.querySelector('.act-csv').onclick = ()=>{ location.href = '/api/records/'+id+'/csv'; };
-    tr.querySelector('.act-del').onclick = async()=>{
+    tr.onclick = ()=>selectRecord(id);
+    tr.querySelector('.act-csv').onclick = e=>{ e.stopPropagation(); location.href = '/api/records/'+id+'/csv'; };
+    tr.querySelector('.act-del').onclick = async e=>{
+      e.stopPropagation();
       if(!confirm('删除这条记录？')) return;
       await api('/api/records/'+id, {method:'DELETE'});
       checkedIds.delete(id);
@@ -1518,6 +1737,7 @@ async function selectRecord(id){
   $('detailTitle').textContent = `记录详情 · ${rec.started_at.slice(5)}（${rec.count} 点）`;
   $('detailTitle').title = `${rec.device_name} · ${rec.started_at} · ${rec.ip}`;
   $('detailCsv').href = '/api/records/'+id+'/csv';
+  $('detailCsv').style.display = 'inline';
   $('detailEmpty').style.display = 'none';
   $('detailBody').style.display = 'block';
   $('pointBody').innerHTML = rec.points.map(p=>`<tr><td>${hhmmss(p.t)}</td><td>${p.w.toFixed(2)}</td>
@@ -1638,10 +1858,19 @@ document.addEventListener('keydown', e=>{
 });
 $('btnRefresh').onclick = loadRecords;
 $('btnSummary').onclick = ()=>{ location.href = '/api/records/summary.csv'; };
+$('btnTheme').onclick = ()=>{
+  const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+  setTheme(cur === 'dark' ? 'light' : 'dark');
+};
+if(window.matchMedia){
+  const mq = matchMedia('(prefers-color-scheme: dark)');
+  const onChange = e=>{ let saved = null; try{ saved = localStorage.getItem('mpm-theme'); }catch(_){} if(!saved) setTheme(e.matches ? 'dark' : 'light'); };
+  if(mq.addEventListener) mq.addEventListener('change', onChange);
+}
 
 function initCharts(){
   updateClipUI();
-  drawChart($('liveChart'), [], '#93a3b8');
+  drawChart($('liveChart'), [], false);
   drawCompareChart();
   drawCutChart();
 }
