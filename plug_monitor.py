@@ -8,7 +8,7 @@
 - 每次停止自动生成一条记录，支持多设备、多条历史记录查看、CSV 导出与汇总
 - 仅监听 127.0.0.1，零外部前端依赖，数据全部保存在本地
 
-运行: python plug_monitor.py [--port 8765] [--import-csv path.csv]
+运行: python plug_monitor.py [--port 8765] [--no-browser] [--import-csv path.csv]
 """
 
 from __future__ import annotations
@@ -1778,10 +1778,13 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="米家插座实时监测台")
-    parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--import-csv", help="导入旧版采集 CSV 作为一条历史记录")
-    parser.add_argument("--no-browser", action="store_true")
+    parser = argparse.ArgumentParser(
+        description="米家插座实时监测台（本地 Web 应用）",
+        epilog="示例: python plug_monitor.py --port 8799 --no-browser --import-csv power_logs/xxx.csv",
+    )
+    parser.add_argument("--port", type=int, default=8765, help="监听端口，默认 8765")
+    parser.add_argument("--import-csv", metavar="文件路径", help="导入旧版采集 CSV 作为一条历史记录")
+    parser.add_argument("--no-browser", action="store_true", help="启动时不自动打开浏览器")
     args = parser.parse_args()
 
     RECORDS_DIR.mkdir(parents=True, exist_ok=True)
