@@ -55,7 +55,7 @@ PIID = {"raw_energy": 1, "current": 2, "voltage": 3, "power": 6, "surge": 7}
 SCALE = {"power": 0.01, "voltage": 1.0, "current": 0.01}
 
 # 开源信息：页面底部展示
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.1.1"
 GITHUB_USER = "One3dp"
 GITHUB_REPO = "MiPlugMonitor"
 AUTHOR_NAME = "一言智造"
@@ -804,7 +804,7 @@ PAGE_HTML = r"""<!DOCTYPE html>
   .err:empty { display:none; }
 
   /* 主体布局 */
-  .app-body { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) clamp(340px,23vw,430px); gap:8px; align-items:start; }
+  .app-body { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) clamp(340px,23vw,430px); gap:8px; align-items:stretch; }
   .main-col { display:flex; flex-direction:column; gap:8px; min-width:0; max-height:100%; overflow-y:auto; padding-right:2px; }
   .side-col { display:flex; flex-direction:column; gap:8px; min-height:0; max-height:100%; overflow-y:auto; padding-right:2px; }
   .side-col > .card { flex-shrink:0; padding:8px 10px 9px; }
@@ -829,7 +829,7 @@ PAGE_HTML = r"""<!DOCTYPE html>
   #clipStart, #clipEnd { font-size:11px; height:26px; padding:3px 6px; }
   #cutSource { max-width:330px; }
 
-  canvas.fixed-chart { width:960px; height:300px; display:block; }
+  canvas.fixed-chart { width:960px; height:340px; display:block; }
   .chart-scroll { overflow:auto; }
   #chartLive, #chartCmp, #chartCut { flex:0 0 auto; overflow:auto; }
   .cmp-wrap { position:relative; margin:0 auto; width:960px; }
@@ -876,10 +876,21 @@ PAGE_HTML = r"""<!DOCTYPE html>
   .icon-act svg { width:13px; height:13px; display:block; }
 
   /* 右侧卡片 */
-  #detailTitle { overflow:hidden; text-overflow:ellipsis; }
-  #detailBody .scroll { max-height:clamp(150px,32vh,330px); margin-top:6px; }
-  #cmpStatsWrap .scroll { max-height:clamp(100px,20vh,200px); margin-top:6px; }
   .side-col .hint { margin-top:5px; }
+  .side-col > #cmpCard { flex:1; min-height:0; display:flex; flex-direction:column; }
+  #cmpStatsWrap { flex:1; min-height:0; flex-direction:column; }
+  #cmpStatsWrap .scroll { flex:1; max-height:none; min-height:0; margin-top:6px; }
+
+  /* 详情抽屉 */
+  .drawer-mask { position:fixed; inset:0; z-index:60; background:rgba(8,10,14,.36); opacity:0; pointer-events:none; transition:opacity .2s; }
+  .drawer-mask.open { opacity:1; pointer-events:auto; }
+  .drawer { position:fixed; top:0; right:0; bottom:0; z-index:61; width:clamp(360px,32vw,540px); max-width:calc(100vw - 20px); display:flex; flex-direction:column; padding:12px 12px 12px; background:var(--panel); border-left:1px solid var(--line); box-shadow:-14px 0 36px rgba(0,0,0,.22); transform:translateX(102%); transition:transform .22s ease, background .18s, border-color .18s; }
+  .drawer.open { transform:translateX(0); }
+  .drawer-head { display:flex; align-items:center; gap:6px; margin-bottom:2px; }
+  .drawer-head #detailTitle { overflow:hidden; text-overflow:ellipsis; }
+  #detailSub { font-size:11px; color:var(--text-3); margin-bottom:8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #detailBody { flex:1; min-height:0; display:flex; flex-direction:column; }
+  #detailBody .scroll { flex:1; max-height:none; overflow:auto; }
 
   /* 扫码浮层 / toast */
   .mask { position:fixed; inset:0; z-index:80; display:none; align-items:center; justify-content:center; background:rgba(8,10,14,.55); backdrop-filter:blur(2px); }
@@ -1032,22 +1043,6 @@ PAGE_HTML = r"""<!DOCTYPE html>
     </main>
 
     <aside class="side-col">
-      <div class="card">
-        <div class="row">
-          <div class="sec-title grow" id="detailTitle">记录详情</div>
-          <a id="detailCsv" class="link" href="#" download style="display:none">导出 CSV</a>
-        </div>
-        <div id="detailEmpty" class="muted" style="font-size:11.5px;margin-top:6px">点击历史记录中的任意一行，查看逐点数据。</div>
-        <div id="detailBody" style="display:none">
-          <div class="scroll">
-            <table>
-              <thead><tr><th>时间</th><th>功率 W</th><th>电压 V</th><th>电流 A</th><th>累计 kWh</th></tr></thead>
-              <tbody id="pointBody"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
       <div class="card" id="cmpCard">
         <div class="row">
           <div class="sec-title grow">叠加对比</div>
@@ -1088,10 +1083,30 @@ PAGE_HTML = r"""<!DOCTYPE html>
   </div>
 </div>
 <div id="toast"></div>
+
+<div class="drawer-mask" id="drawerMask"></div>
+<aside class="drawer" id="detailDrawer" aria-label="记录详情">
+  <div class="drawer-head">
+    <div class="sec-title grow" id="detailTitle">记录详情</div>
+    <a id="detailCsv" class="link" href="#" download style="display:none">导出 CSV</a>
+    <button id="drawerClose" class="ghost icon" title="关闭" aria-label="关闭">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div id="detailSub"></div>
+  <div id="detailBody" style="display:none">
+    <div class="scroll">
+      <table>
+        <thead><tr><th>时间</th><th>功率 W</th><th>电压 V</th><th>电流 A</th><th>累计 kWh</th></tr></thead>
+        <tbody id="pointBody"></tbody>
+      </table>
+    </div>
+  </div>
+</aside>
 <script>
 const $ = id => document.getElementById(id);
 let TC = null;   /* 当前主题色板，随 data-theme 切换 */
-const CHART_W = 960, CHART_H = 300, PAD = {l:62,r:18,t:16,b:30};
+const CHART_W = 960, CHART_H = 340, PAD = {l:62,r:18,t:16,b:30};
 const PLOT = {x0:PAD.l, x1:CHART_W-PAD.r, y0:PAD.t, y1:CHART_H-PAD.b, w:CHART_W-PAD.l-PAD.r, h:CHART_H-PAD.t-PAD.b};
 const LAST_SEC = {last1:60, last5:300, last15:900, last60:3600};
 const LAST_LABEL = {last1:'最近 1 分钟（滑动）', last5:'最近 5 分钟（滑动）', last15:'最近 15 分钟（滑动）', last60:'最近 1 小时（滑动）'};
@@ -1410,7 +1425,7 @@ function renderCompare(show){
   buildCmpSeries();
   const has = cmpSeries.length > 0;
   $('cmpEmpty').style.display = has ? 'none' : 'block';
-  $('cmpStatsWrap').style.display = has ? 'block' : 'none';
+  $('cmpStatsWrap').style.display = has ? 'flex' : 'none';
   if(has){
     $('cmpStats').innerHTML = cmpSeries.map((s,i)=>`<tr title="${s.device_name}">
       <td><span style="display:inline-block;width:14px;height:3px;background:${s.color};border-radius:2px"></span> #${i+1} ${curveName(s)}</td>
@@ -1686,12 +1701,19 @@ function updateCheckUI(recs){
   $('chkAll').checked = recs.length > 0 && checkedIds.size === recs.length;
   $('chkAll').indeterminate = checkedIds.size > 0 && checkedIds.size < recs.length;
 }
+function openDetailDrawer(){
+  $('detailDrawer').classList.add('open');
+  $('drawerMask').classList.add('open');
+}
 function clearDetail(){
   selectedRec = null;
-  $('detailTitle').textContent = '记录详情';
+  $('detailDrawer').classList.remove('open');
+  $('drawerMask').classList.remove('open');
   $('detailCsv').style.display = 'none';
   $('detailBody').style.display = 'none';
-  $('detailEmpty').style.display = 'block';
+  $('pointBody').innerHTML = '';
+  $('detailSub').textContent = '';
+  document.querySelectorAll('#recBody tr.sel').forEach(tr=>tr.classList.remove('sel'));
 }
 async function loadRecords(){
   const recs = await api('/api/records');
@@ -1731,17 +1753,18 @@ async function loadRecords(){
     };
   });
 }
-async function selectRecord(id){
+async function selectRecord(id, openDrawer=true){
   selectedRec = id;
   const rec = await api('/api/records/'+id);
   $('detailTitle').textContent = `记录详情 · ${rec.started_at.slice(5)}（${rec.count} 点）`;
   $('detailTitle').title = `${rec.device_name} · ${rec.started_at} · ${rec.ip}`;
+  $('detailSub').textContent = `${rec.device_name} · ${rec.ip} · 时长 ${fmtDur(rec.duration)} · 峰值 ${rec.stats.peak_w.toFixed(2)} W`;
   $('detailCsv').href = '/api/records/'+id+'/csv';
   $('detailCsv').style.display = 'inline';
-  $('detailEmpty').style.display = 'none';
-  $('detailBody').style.display = 'block';
+  $('detailBody').style.display = 'flex';
   $('pointBody').innerHTML = rec.points.map(p=>`<tr><td>${hhmmss(p.t)}</td><td>${p.w.toFixed(2)}</td>
     <td>${p.v==null?'--':p.v.toFixed(0)}</td><td>${p.a==null?'--':p.a.toFixed(2)}</td><td>${p.kwh.toFixed(6)}</td></tr>`).join('');
+  if(openDrawer) openDetailDrawer();
   loadRecords();
 }
 
@@ -1855,7 +1878,10 @@ $('qrClose').onclick = ()=>closeQR(true);
 $('qrMask').onclick = e=>{ if(e.target === $('qrMask')) closeQR(true); };
 document.addEventListener('keydown', e=>{
   if(e.key === 'Escape' && $('qrMask').classList.contains('open')) closeQR(true);
+  else if(e.key === 'Escape' && $('detailDrawer').classList.contains('open')) clearDetail();
 });
+$('drawerClose').onclick = clearDetail;
+$('drawerMask').onclick = clearDetail;
 $('btnRefresh').onclick = loadRecords;
 $('btnSummary').onclick = ()=>{ location.href = '/api/records/summary.csv'; };
 $('btnTheme').onclick = ()=>{
@@ -1874,7 +1900,7 @@ function initCharts(){
   drawCompareChart();
   drawCutChart();
 }
-(async()=>{ initCharts(); await loadDevices(); await loadRecords(); if(lastRecs.length) await selectRecord(lastRecs[0].id); await poll(); setInterval(poll, 1500); })();
+(async()=>{ initCharts(); await loadDevices(); await loadRecords(); if(lastRecs.length) await selectRecord(lastRecs[0].id, false); await poll(); setInterval(poll, 1500); })();
 </script>
 </body>
 </html>
