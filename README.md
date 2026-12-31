@@ -29,6 +29,10 @@
 
 ## 快速开始
 
+### 方式零：直接下载 exe（Windows，无需 Python）
+
+到 [Releases](https://github.com/One3dp/MiPlugMonitor/releases/latest) 下载 `MiPlugMonitor_windows_x64.zip`，解压后双击 `MiPlugMonitor.exe`，浏览器会自动打开 `http://127.0.0.1:8765/`。数据（`devices.json`、`power_logs/`）保存在 exe 同目录。
+
 ### 方式一：源码运行
 
 需要 Python 3.10+（已在 3.13 上验证）。
@@ -64,6 +68,18 @@ pyinstaller --noconfirm --onefile --name MiPlugMonitor ^
 | `--port 8799` | 更改监听端口（默认 8765） |
 | `--no-browser` | 启动时不自动打开浏览器 |
 | `--import-csv 文件路径` | 导入旧版采集 CSV 为一条历史记录（列：`timestamp, power_w, raw, cumulative_kwh`） |
+
+示例：
+
+```bash
+# 源码
+python plug_monitor.py --port 8799 --no-browser --import-csv power_logs/plug_power_20261231_083001.csv
+
+# exe（参数完全一致）
+MiPlugMonitor.exe --port 8799 --no-browser --import-csv old.csv
+```
+
+`--help` 可查看全部参数与说明。
 
 ## 使用说明
 
