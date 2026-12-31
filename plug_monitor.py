@@ -55,7 +55,7 @@ PIID = {"raw_energy": 1, "current": 2, "voltage": 3, "power": 6, "surge": 7}
 SCALE = {"power": 0.01, "voltage": 1.0, "current": 0.01}
 
 # 开源信息：页面底部展示
-APP_VERSION = "1.1.1"
+APP_VERSION = "1.1.2"
 GITHUB_USER = "One3dp"
 GITHUB_REPO = "MiPlugMonitor"
 AUTHOR_NAME = "一言智造"
@@ -803,18 +803,18 @@ PAGE_HTML = r"""<!DOCTYPE html>
   .err { color:var(--danger); font-size:11.5px; padding:0 4px; margin-top:-2px; }
   .err:empty { display:none; }
 
-  /* 主体布局 */
-  .app-body { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) clamp(340px,23vw,430px); gap:8px; align-items:stretch; }
-  .main-col { display:flex; flex-direction:column; gap:8px; min-width:0; max-height:100%; overflow-y:auto; padding-right:2px; }
-  .side-col { display:flex; flex-direction:column; gap:8px; min-height:0; max-height:100%; overflow-y:auto; padding-right:2px; }
-  .side-col > .card { flex-shrink:0; padding:8px 10px 9px; }
+  /* 主体布局：左侧整块曲线，右侧历史记录 + 对比面板 */
+  .app-body { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) clamp(380px,27vw,500px); gap:8px; align-items:stretch; }
+  .main-col { display:flex; flex-direction:column; min-width:0; min-height:0; }
+  .side-col { display:flex; flex-direction:column; gap:8px; min-height:0; min-width:0; }
+  .side-col > .card { padding:8px 10px 9px; }
   .side-col .row { gap:5px; }
   .side-col button { padding:3px 8px; font-size:11.5px; }
   .side-col select { height:26px; font-size:11.5px; padding:3px 22px 3px 7px; }
 
-  /* 曲线卡 */
-  #chartCard { display:flex; flex-direction:column; flex-shrink:0; width:100%; padding:8px 10px 10px; }
-  .chart-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; }
+  /* 曲线卡：占满左列，画布随可用空间自适应 */
+  #chartCard { display:flex; flex-direction:column; flex:1; min-height:0; width:100%; padding:8px 10px 10px; }
+  .chart-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; row-gap:4px; margin-bottom:6px; flex-shrink:0; }
   .tabs { display:inline-flex; gap:2px; padding:3px; background:var(--panel-2); border-radius:9px; }
   .tab { border:0; background:transparent; color:var(--text-2); padding:0 12px; height:26px; font-size:12px; font-weight:600; border-radius:7px; }
   .tab:hover { color:var(--text); background:transparent; }
@@ -822,20 +822,20 @@ PAGE_HTML = r"""<!DOCTYPE html>
   html[data-theme="dark"] .tab.active { box-shadow:0 1px 2px rgba(0,0,0,.45); }
 
   .bar { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:11.5px; }
-  .bar.boxed { background:var(--inset); border:1px solid var(--line-2); border-radius:9px; padding:4px 7px; margin-bottom:6px; }
   .bar select { height:26px; font-size:11.5px; padding:3px 22px 3px 7px; }
   .bar button { padding:3px 8px; font-size:11.5px; }
   #clipInfo, #cutInfo { font-size:11px; }
   #clipStart, #clipEnd { font-size:11px; height:26px; padding:3px 6px; }
-  #cutSource { max-width:330px; }
+  #cutSource { max-width:240px; }
+  #clipBar, #cutBar { margin-left:auto; justify-content:flex-end; }
 
-  canvas.fixed-chart { width:960px; height:340px; display:block; }
-  .chart-scroll { overflow:auto; }
-  #chartLive, #chartCmp, #chartCut { flex:0 0 auto; overflow:auto; }
-  .cmp-wrap { position:relative; margin:0 auto; width:960px; }
+  canvas.fixed-chart { width:100%; height:100%; display:block; border-radius:8px; }
+  #chartLive, #chartCmp, #chartCut { flex:1; min-height:0; display:none; flex-direction:column; overflow:hidden; }
+  .cmp-wrap { position:relative; flex:1; min-height:0; width:100%; }
   #cutChart { cursor:crosshair; user-select:none; -webkit-user-select:none; touch-action:none; }
+  #chartCut .hint { flex-shrink:0; margin-top:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
-  .legend { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; }
+  .legend { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; flex-shrink:0; max-height:56px; overflow:auto; }
   .lg { display:inline-flex; align-items:center; gap:5px; font-size:11px; padding:2px 8px 2px 6px; border:1px solid var(--line); border-radius:999px; cursor:pointer; user-select:none; background:var(--panel); color:var(--text-2); transition:background .15s, color .15s, opacity .15s; }
   .lg:hover { background:var(--hover); color:var(--text); }
   .lg.off { opacity:.38; text-decoration:line-through; }
@@ -854,32 +854,37 @@ PAGE_HTML = r"""<!DOCTYPE html>
   tbody tr:last-child td { border-bottom:0; }
   .scroll { max-height:clamp(96px,18vh,210px); overflow:auto; border:1px solid var(--line-2); border-radius:8px; background:var(--panel); }
 
-  /* 历史记录：紧凑列表 */
-  #histCard { display:flex; flex-direction:column; flex-shrink:0; padding:8px 10px 9px; }
-  .hist-head { display:flex; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap; }
+  /* 右侧：历史记录（随右栏高度伸缩） */
+  #histCard { display:flex; flex-direction:column; flex:1; min-height:0; padding:8px 10px 9px; }
+  .app-body.cmp-on #histCard { flex:0 0 46%; }
+  .hist-head { display:flex; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap; flex-shrink:0; }
   .hist-tools { margin-left:auto; display:flex; align-items:center; gap:4px; }
-  #histCard .scroll { max-height:clamp(84px,16vh,176px); }
+  #histCard .scroll { flex:1; min-height:0; max-height:none; }
   table.hist { table-layout:fixed; }
   #recBody tr[data-id] { cursor:pointer; }
   #recBody tr[data-id]:hover td { background:var(--hover); }
   #recBody tr.sel td { background:var(--accent-soft); }
-  #recBody td.dev { max-width:128px; overflow:hidden; text-overflow:ellipsis; }
   #recBody td { color:var(--text-2); }
-  #recBody td:nth-child(2) { color:var(--text); font-weight:500; }
+  #recBody td.t { color:var(--text); font-weight:500; overflow:hidden; text-overflow:ellipsis; }
+  #recBody td.t .dev { color:var(--text-3); font-weight:400; }
+  @media (max-width:1560px) { #recBody td.t .dev { display:none; } }
   #recBody td.num { color:var(--text); }
   .c-chk { width:26px; padding-right:2px; }
-  .c-act { width:52px; text-align:right; padding-left:0; }
+  .c-act { width:46px; text-align:right; padding-left:0; }
   .icon-act { display:inline-grid; place-items:center; width:22px; height:22px; border:0; background:transparent; color:var(--text-3); border-radius:6px; padding:0; opacity:.55; }
   tr:hover .icon-act, .icon-act:focus-visible { opacity:1; }
   .icon-act:hover { background:var(--panel-2); color:var(--text); }
   .icon-act.del:hover { background:var(--danger-soft); color:var(--danger); }
   .icon-act svg { width:13px; height:13px; display:block; }
 
-  /* 右侧卡片 */
+  /* 右侧：叠加对比面板（仅「叠加对比」标签激活时显示） */
   .side-col .hint { margin-top:5px; }
-  .side-col > #cmpCard { flex:1; min-height:0; display:flex; flex-direction:column; }
+  #cmpCard { display:none; flex:1; min-height:0; flex-direction:column; }
+  .app-body.cmp-on #cmpCard { display:flex; }
   #cmpStatsWrap { flex:1; min-height:0; flex-direction:column; }
   #cmpStatsWrap .scroll { flex:1; max-height:none; min-height:0; margin-top:6px; }
+  #cmpStats td, #cmpStats th { padding:3px 4px; }
+  #cmpStats td:first-child { overflow:hidden; text-overflow:ellipsis; max-width:120px; }
 
   /* 详情抽屉 */
   .drawer-mask { position:fixed; inset:0; z-index:60; background:rgba(8,10,14,.36); opacity:0; pointer-events:none; transition:opacity .2s; }
@@ -912,7 +917,7 @@ PAGE_HTML = r"""<!DOCTYPE html>
   .app-foot a:hover { color:var(--accent); }
 
   @media (max-width:1200px) {
-    .app-body { grid-template-columns:minmax(0,1fr) 340px; }
+    .app-body { grid-template-columns:minmax(0,1fr) 360px; }
   }
 </style>
 <script>
@@ -966,7 +971,6 @@ PAGE_HTML = r"""<!DOCTYPE html>
             <button class="tab" data-chart="cmp">叠加对比</button>
             <button class="tab" data-chart="cut">截取曲线</button>
           </div>
-          <span class="grow"></span>
           <div class="bar" id="clipBar">
             <span class="muted">时间范围</span>
             <select id="clipMode">
@@ -986,43 +990,44 @@ PAGE_HTML = r"""<!DOCTYPE html>
             <button id="btnClipCancel" class="ghost" style="display:none">取消截取</button>
             <span id="clipInfo" class="muted"></span>
           </div>
+          <div class="bar" id="cutBar" style="display:none">
+            <span class="muted">数据源</span>
+            <select id="cutSource"></select>
+            <button id="btnCutAdd" class="primary" disabled>添加为对比片段</button>
+            <button id="btnCutClear" class="ghost">清除选区</button>
+            <span id="cutInfo" class="muted"></span>
+          </div>
         </div>
-        <div id="chartLive" class="chart-scroll">
+        <div id="chartLive">
           <div class="cmp-wrap">
             <canvas id="liveChart" class="fixed-chart"></canvas>
             <div id="liveTip"></div>
           </div>
         </div>
-        <div id="chartCmp" class="chart-scroll" style="display:none">
+        <div id="chartCmp" style="display:none">
           <div class="cmp-wrap">
             <canvas id="cmpChart" class="fixed-chart"></canvas>
             <div id="cmpTip"></div>
           </div>
           <div class="legend" id="cmpLegend"></div>
         </div>
-        <div id="chartCut" class="chart-scroll" style="display:none">
-          <div class="bar boxed">
-            <span class="muted">数据源</span>
-            <select id="cutSource"></select>
-            <button id="btnCutAdd" class="primary" disabled>添加为对比片段</button>
-            <button id="btnCutClear" class="ghost">清除选区</button>
-            <span class="grow"></span>
-            <span id="cutInfo" class="muted"></span>
-          </div>
+        <div id="chartCut" style="display:none">
           <div class="cmp-wrap">
             <canvas id="cutChart" class="fixed-chart"></canvas>
           </div>
-          <div class="hint">拖动选择时间段，拖手柄微调、拖中间平移；点「添加为对比片段」加入叠加对比。</div>
+          <div class="hint">在曲线上拖动选择时间段，拖两侧手柄微调、拖中间平移；点「添加为对比片段」加入叠加对比。</div>
         </div>
       </div>
+    </main>
 
+    <aside class="side-col">
       <div class="card" id="histCard">
         <div class="hist-head">
           <div class="sec-title">历史记录 <span class="badge" id="recTotal">0</span></div>
           <div class="hist-tools">
-            <button id="btnCompare" class="primary sm" disabled>叠加对比 <span id="selCount">0</span></button>
+            <button id="btnCompare" class="primary sm" disabled>对比 <span id="selCount">0</span></button>
             <button id="btnDelSel" class="danger-ghost sm" disabled>删除 <span id="delCount">0</span></button>
-            <button id="btnSummary" class="ghost sm">导出汇总</button>
+            <button id="btnSummary" class="ghost sm">汇总 CSV</button>
             <button id="btnRefresh" class="ghost icon" title="刷新列表" aria-label="刷新列表">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg>
             </button>
@@ -1030,19 +1035,18 @@ PAGE_HTML = r"""<!DOCTYPE html>
         </div>
         <div class="scroll">
           <table class="hist">
-            <colgroup><col style="width:30px"><col style="width:150px"><col><col style="width:128px"><col style="width:84px"><col style="width:84px"><col style="width:96px"><col style="width:54px"></colgroup>
+            <colgroup><col style="width:26px"><col><col style="width:104px"><col style="width:74px"><col style="width:46px"></colgroup>
             <thead><tr>
               <th class="c-chk"><input type="checkbox" id="chkAll" title="全选 / 取消"></th>
-              <th>开始时间</th><th>设备</th><th>时长 / 点数</th>
-              <th class="num">峰值 W</th><th class="num">均值 W</th><th class="num">电量 kWh</th><th class="c-act"></th>
+              <th>开始时间</th>
+              <th class="num" title="峰值 / 均值">峰值/均值 W</th>
+              <th class="num">kWh</th><th class="c-act"></th>
             </tr></thead>
             <tbody id="recBody"></tbody>
           </table>
         </div>
       </div>
-    </main>
 
-    <aside class="side-col">
       <div class="card" id="cmpCard">
         <div class="row">
           <div class="sec-title grow">叠加对比</div>
@@ -1053,11 +1057,11 @@ PAGE_HTML = r"""<!DOCTYPE html>
           <button id="btnCmpCsv" class="ghost">导出 CSV</button>
           <button id="btnCmpClear" class="ghost">清空</button>
         </div>
-        <div id="cmpEmpty" class="muted" style="font-size:11.5px;margin-top:6px">勾选 ≥2 条记录点「叠加对比」；片段来自「截取曲线」。</div>
+        <div id="cmpEmpty" class="muted" style="font-size:11.5px;margin-top:6px">在历史记录中勾选 ≥2 条后点「对比」；片段来自「截取曲线」。</div>
         <div id="cmpStatsWrap" style="display:none">
           <div class="scroll">
             <table>
-              <thead><tr><th>曲线</th><th class="num">峰值 W</th><th class="num">均值 W</th><th class="num">电量 kWh</th><th class="c-act"></th></tr></thead>
+              <thead><tr><th>曲线</th><th class="num">峰值</th><th class="num">均值</th><th class="num">kWh</th><th class="c-act"></th></tr></thead>
               <tbody id="cmpStats"></tbody>
             </table>
           </div>
@@ -1106,8 +1110,10 @@ PAGE_HTML = r"""<!DOCTYPE html>
 <script>
 const $ = id => document.getElementById(id);
 let TC = null;   /* 当前主题色板，随 data-theme 切换 */
-const CHART_W = 960, CHART_H = 340, PAD = {l:62,r:18,t:16,b:30};
-const PLOT = {x0:PAD.l, x1:CHART_W-PAD.r, y0:PAD.t, y1:CHART_H-PAD.b, w:CHART_W-PAD.l-PAD.r, h:CHART_H-PAD.t-PAD.b};
+const PAD = {l:62,r:18,t:16,b:30};
+const MIN_CW = 480, MIN_CH = 220;
+let CW = 960, CH = 420;
+let PLOT = {x0:PAD.l, x1:CW-PAD.r, y0:PAD.t, y1:CH-PAD.b, w:CW-PAD.r-PAD.l, h:CH-PAD.b-PAD.t};
 const LAST_SEC = {last1:60, last5:300, last15:900, last60:3600};
 const LAST_LABEL = {last1:'最近 1 分钟（滑动）', last5:'最近 5 分钟（滑动）', last15:'最近 15 分钟（滑动）', last60:'最近 1 小时（滑动）'};
 
@@ -1161,11 +1167,15 @@ const post = (p, body) => api(p, {method:'POST', headers:{'Content-Type':'applic
 
 /* ===================== 画布与绘图 ===================== */
 function chartBegin(canvas){
+  const r = canvas.getBoundingClientRect();
+  CW = Math.max(MIN_CW, Math.round(r.width) || 960);
+  CH = Math.max(MIN_CH, Math.round(r.height) || 420);
+  PLOT = {x0:PAD.l, x1:CW-PAD.r, y0:PAD.t, y1:CH-PAD.b, w:CW-PAD.r-PAD.l, h:CH-PAD.b-PAD.t};
   const dpr = window.devicePixelRatio || 1;
-  canvas.width = CHART_W*dpr; canvas.height = CHART_H*dpr;
+  canvas.width = CW*dpr; canvas.height = CH*dpr;
   const ctx = canvas.getContext('2d');
   ctx.setTransform(dpr,0,0,dpr,0,0);
-  ctx.fillStyle = TC.bg; ctx.fillRect(0,0,CHART_W,CHART_H);
+  ctx.fillStyle = TC.bg; ctx.fillRect(0,0,CW,CH);
   return ctx;
 }
 function chartGrid(ctx, ymax, ticks){
@@ -1182,12 +1192,12 @@ function chartGrid(ctx, ymax, ticks){
   (ticks||[]).forEach(t=>{
     ctx.fillStyle = TC.text;
     ctx.textAlign = t.x > PLOT.x1 - 32 ? 'right' : (t.x < PLOT.x0 + 32 ? 'left' : 'center');
-    ctx.fillText(t.label, t.x, CHART_H-9);
+    ctx.fillText(t.label, t.x, CH-9);
   });
 }
 function chartMsg(ctx, msg){
   ctx.fillStyle = TC.text; ctx.font = '12.5px -apple-system,"Segoe UI","Microsoft YaHei",sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText(msg, CHART_W/2, CHART_H/2);
+  ctx.fillText(msg, CW/2, CH/2);
 }
 function plotLine(ctx, points, xFn, yFn, color, fill){
   if(!points.length) return;
@@ -1205,7 +1215,7 @@ function plotLine(ctx, points, xFn, yFn, color, fill){
 }
 function canvasX(canvas, clientX){
   const r = canvas.getBoundingClientRect();
-  return (clientX - r.left) * (CHART_W / (r.width || 1));
+  return (clientX - r.left) * (CW / (r.width || 1));
 }
 
 /* ===================== 时间范围截取（实时 / 对比） ===================== */
@@ -1285,10 +1295,12 @@ function redrawCurrentChart(){
 function switchChart(name){
   activeChart = name;
   document.querySelectorAll('.tab[data-chart]').forEach(b=>b.classList.toggle('active', b.dataset.chart===name));
-  $('chartLive').style.display = name==='live' ? 'block' : 'none';
-  $('chartCmp').style.display = name==='cmp' ? 'block' : 'none';
-  $('chartCut').style.display = name==='cut' ? 'block' : 'none';
+  $('chartLive').style.display = name==='live' ? 'flex' : 'none';
+  $('chartCmp').style.display = name==='cmp' ? 'flex' : 'none';
+  $('chartCut').style.display = name==='cut' ? 'flex' : 'none';
   $('clipBar').style.display = name==='cut' ? 'none' : 'flex';
+  $('cutBar').style.display = name==='cut' ? 'flex' : 'none';
+  document.querySelector('.app-body').classList.toggle('cmp-on', name==='cmp');
   if(name === 'cut'){
     refreshCutSources();
     if($('cutSource').value !== cutCache.id){ loadCutSource(); return; }
@@ -1296,6 +1308,11 @@ function switchChart(name){
   redrawCurrentChart();
 }
 document.querySelectorAll('.tab[data-chart]').forEach(b=>b.onclick=()=>switchChart(b.dataset.chart));
+let resizeRaf = null;
+window.addEventListener('resize', ()=>{
+  if(resizeRaf) cancelAnimationFrame(resizeRaf);
+  resizeRaf = requestAnimationFrame(()=>{ resizeRaf = null; redrawCurrentChart(); });
+});
 
 /* ===================== 实时监测曲线 ===================== */
 function livePoints(){
@@ -1351,9 +1368,9 @@ $('liveChart').addEventListener('mousemove', e=>{
   tip.innerHTML = `<b>${hhmmss(p.t)}</b><br>${detail.join(' · ')}`;
   tip.style.display = 'block';
   const px = g.X(p.t);
-  const left = px + 14 + tip.offsetWidth > CHART_W ? px - tip.offsetWidth - 14 : px + 14;
+  const left = px + 14 + tip.offsetWidth > CW ? px - tip.offsetWidth - 14 : px + 14;
   tip.style.left = Math.max(4, left)+'px';
-  tip.style.top = Math.max(4, Math.min(e.clientY - rect.top - 12, CHART_H - tip.offsetHeight - 4))+'px';
+  tip.style.top = Math.max(4, Math.min(e.clientY - rect.top - 12, CH - tip.offsetHeight - 4))+'px';
 });
 $('liveChart').addEventListener('mouseleave', ()=>{
   if(liveHoverX == null) return;
@@ -1427,7 +1444,7 @@ function renderCompare(show){
   $('cmpEmpty').style.display = has ? 'none' : 'block';
   $('cmpStatsWrap').style.display = has ? 'flex' : 'none';
   if(has){
-    $('cmpStats').innerHTML = cmpSeries.map((s,i)=>`<tr title="${s.device_name}">
+    $('cmpStats').innerHTML = cmpSeries.map((s,i)=>`<tr title="${curveName(s)} · ${s.device_name}">
       <td><span style="display:inline-block;width:14px;height:3px;background:${s.color};border-radius:2px"></span> #${i+1} ${curveName(s)}</td>
       <td>${s.stats.peak_w.toFixed(2)}</td><td>${s.stats.avg_w.toFixed(2)}</td>
       <td>${s.stats.kwh.toFixed(5)}</td>
@@ -1472,7 +1489,7 @@ $('cmpChart').addEventListener('mousemove', e=>{
   tip.style.display = 'block';
   const left = hx + 14 + tip.offsetWidth > rect.width ? hx - tip.offsetWidth - 14 : hx + 14;
   tip.style.left = Math.max(4, left)+'px';
-  tip.style.top = Math.max(4, Math.min(e.clientY-rect.top-10, CHART_H-tip.offsetHeight-4))+'px';
+  tip.style.top = Math.max(4, Math.min(e.clientY-rect.top-10, CH-tip.offsetHeight-4))+'px';
 });
 $('cmpChart').addEventListener('mouseleave', ()=>{
   cmpHoverX = null; $('cmpTip').style.display = 'none'; drawCompareChart();
@@ -1721,13 +1738,13 @@ async function loadRecords(){
   $('recTotal').textContent = recs.length;
   const svgCsv = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 20h16"/></svg>';
   const svgDel = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
-  $('recBody').innerHTML = recs.map(r=>`<tr data-id="${r.id}" class="${selectedRec===r.id?'sel':''}" title="${r.device_name}">
+  $('recBody').innerHTML = recs.map(r=>`<tr data-id="${r.id}" class="${selectedRec===r.id?'sel':''}" title="${r.device_name} · ${r.started_at} · 时长 ${fmtDur(r.duration)} · ${r.count} 点 · 峰值 ${r.stats.peak_w.toFixed(2)} W · 均值 ${r.stats.avg_w.toFixed(2)} W · ${r.stats.kwh.toFixed(5)} kWh">
     <td class="c-chk"><input type="checkbox" class="rec-chk" ${checkedIds.has(r.id)?'checked':''}></td>
-    <td>${r.started_at}</td><td class="dev">${r.device_name}</td>
-    <td>${fmtDur(r.duration)} <span class="muted">·</span> ${r.count} 点</td>
-    <td class="num">${r.stats.peak_w.toFixed(2)}</td><td class="num">${r.stats.avg_w.toFixed(2)}</td><td class="num">${r.stats.kwh.toFixed(5)}</td>
+    <td class="t">${r.started_at.slice(5)} <span class="dev">· ${r.device_name}</span></td>
+    <td class="num">${r.stats.peak_w.toFixed(2)} <span class="muted">/</span> ${r.stats.avg_w.toFixed(2)}</td>
+    <td class="num">${r.stats.kwh.toFixed(5)}</td>
     <td class="c-act"><button class="icon-act act-csv" title="导出 CSV" aria-label="导出 CSV">${svgCsv}</button><button class="icon-act del act-del" title="删除" aria-label="删除">${svgDel}</button></td></tr>`).join('')
-    || '<tr><td colspan="8" class="muted" style="padding:10px 8px">暂无历史记录，点「开始监测」采集后会自动保存</td></tr>';
+    || '<tr><td colspan="5" class="muted" style="padding:10px 8px">暂无历史记录，点「开始监测」采集后会自动保存</td></tr>';
   updateCheckUI(recs);
   refreshCutSources();
   if(activeChart === 'cut' && $('cutSource').value !== cutCache.id) loadCutSource();
@@ -1899,6 +1916,7 @@ function initCharts(){
   drawChart($('liveChart'), [], false);
   drawCompareChart();
   drawCutChart();
+  switchChart('live');
 }
 (async()=>{ initCharts(); await loadDevices(); await loadRecords(); if(lastRecs.length) await selectRecord(lastRecs[0].id, false); await poll(); setInterval(poll, 1500); })();
 </script>
